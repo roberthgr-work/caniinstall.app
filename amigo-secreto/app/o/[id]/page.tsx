@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { currentEmail } from "@/auth";
 import type { Metadata } from "next";
 import { Avatar, Gift } from "@/components/Gift";
-import { ActionForm, CopyButton, Submit, SureSubmit } from "@/components/client";
+import { ActionForm, InviteActions, ShareButton, Submit, SureSubmit } from "@/components/client";
 import { loadOwned, type Status } from "@/lib/game";
 import { formatDate, inviteMessage } from "@/lib/format";
 import { getOrigin } from "@/lib/origin";
@@ -57,14 +57,16 @@ export default async function Organizer({ params, searchParams }: { params: Prom
           </div>
         )}
 
-        <section className="panel">
-          <div className="big">
-            {confirmed.length} de {people.length}
+        <section className="panel progress" aria-label="Progreso">
+          <div className="count">
+            <span className="big">
+              {confirmed.length} de {people.length}
+            </span>
+            <span style={{ color: "var(--mute)", fontWeight: 700 }}>confirmadas</span>
           </div>
           <div className="meter" aria-hidden="true">
-            <i style={{ width: `${pct}%` }} />
+            <i style={{ transform: `scaleX(${pct / 100})` }} />
           </div>
-          <p style={{ margin: 0, color: "var(--mute)" }}>personas confirmadas</p>
         </section>
 
         {game.drawnAt ? (
@@ -105,10 +107,13 @@ export default async function Organizer({ params, searchParams }: { params: Prom
               </p>
               {missing.length > 0 && (
                 <div className="actions" style={{ marginTop: 0 }}>
-                  <CopyButton text={groupMsg} label={`📋 Copiar mensaje para el grupo (${missing.length})`} className="btn gold" />
-                  <a className="btn wa" href={`https://wa.me/?text=${encodeURIComponent(groupMsg)}`} target="_blank" rel="noreferrer">
-                    Enviar por WhatsApp
-                  </a>
+                  <InviteActions
+                    text={groupMsg}
+                    shareLabel={`📤 Mandar todas al grupo (${missing.length})`}
+                    copyLabel={`📋 Copiar mensaje para el grupo (${missing.length})`}
+                    className="btn gold"
+                    waClassName="btn wa"
+                  />
                 </div>
               )}
               <ul className="people">
@@ -123,10 +128,7 @@ export default async function Organizer({ params, searchParams }: { params: Prom
                       {p.email && <span className="mail">{p.email}</span>}
                       {p.status !== "confirmed" && (
                         <span className="tools">
-                          <CopyButton text={msgFor(p.name, p.inviteToken)} label="Copiar invitación" />
-                          <a className="btn alt sm" href={`https://wa.me/?text=${encodeURIComponent(msgFor(p.name, p.inviteToken))}`} target="_blank" rel="noreferrer">
-                            WhatsApp
-                          </a>
+                          <InviteActions text={msgFor(p.name, p.inviteToken)} shareLabel={`📤 Enviar a ${p.name}`} />
                         </span>
                       )}
                       <details>
@@ -154,13 +156,13 @@ export default async function Organizer({ params, searchParams }: { params: Prom
               <ActionForm action={adminAction} hidden={{ ...hidden, op: "add" }} className="inline" resetOnOk>
                 <div style={{ flex: "1 1 220px" }}>
                   <label htmlFor="add-name">Añadir a alguien más</label>
-                  <input id="add-name" name="name" required maxLength={40} placeholder="Nombre" />
+                  <input id="add-name" name="name" required maxLength={40} autoCapitalize="words" enterKeyHint="done" placeholder="Nombre" />
                 </div>
                 <Submit className="btn gold">+ Añadir</Submit>
               </ActionForm>
             </section>
 
-            <section className="panel center">
+            <section className="panel center" id="sorteo">
               <h2><span className="step">2</span>¡Hora del sorteo!</h2>
               <p className="lead">
                 Participan las <b>{confirmed.length} personas confirmadas</b>. Cada una recibirá por correo a quién le regala. 🔒 Nadie más lo verá, ni tú.
@@ -206,6 +208,18 @@ export default async function Organizer({ params, searchParams }: { params: Prom
           </details>
         </section>
       </main>
+      {!game.drawnAt && (confirmed.length >= 3 || missing.length > 0) && (
+        <nav className="dock" aria-label="Acción principal">
+          <span className="hint">
+            {confirmed.length}/{people.length} ✓
+          </span>
+          {confirmed.length >= 3 && missing.length === 0 ? (
+            <a className="btn gold" href="#sorteo">🎲 Ir al sorteo</a>
+          ) : (
+            <ShareButton text={groupMsg} label={`📤 Invitar a ${missing.length} más`} className="btn" />
+          )}
+        </nav>
+      )}
     </>
   );
 }

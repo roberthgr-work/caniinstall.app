@@ -6,7 +6,7 @@ export async function UserBar() {
   const email = await currentEmail();
   return (
     <div className="userbar">
-      <Link href="/" className="brand">🎁 Amigo secreto</Link>
+      <Link href="/" className="brand" aria-label="Amigo secreto, inicio">🎁 <span className="brand-text">Amigo secreto</span></Link>
       {email ? (
         <form action={signOutAction} className="who-am-i">
           <span title={email}>{email}</span>

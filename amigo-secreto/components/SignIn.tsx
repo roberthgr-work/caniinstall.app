@@ -32,7 +32,7 @@ export function SignIn({ next, emailLabel = "Enviarme el enlace" }: { next: stri
       )}
       <ActionForm action={emailSignInAction} hidden={{ next }}>
         <label htmlFor="email">Tu correo electrónico</label>
-        <input id="email" name="email" type="email" required autoComplete="email" inputMode="email" placeholder="nombre@correo.com" />
+        <input id="email" name="email" type="email" required autoComplete="email" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="send" placeholder="nombre@correo.com" />
         <div className="actions">
           <Submit className="btn block" pending="Enviando…">
             ✉️ {emailLabel}

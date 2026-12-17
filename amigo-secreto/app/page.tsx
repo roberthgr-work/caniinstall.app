@@ -33,8 +33,10 @@ export default async function Home() {
             <ul className="groups">
               {groups.map((g) => (
                 <li key={g.id}>
-                  <Link href={`/o/${g.id}`}>{g.title}</Link>
-                  <span>{new Date(g.createdAt).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" })}</span>
+                  <Link href={`/o/${g.id}`}>
+                    <b>{g.title}</b>
+                    <span>{new Date(g.createdAt).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" })} ›</span>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -47,9 +49,9 @@ export default async function Home() {
             <p className="lead">Solo hace falta un nombre y la lista de participantes.</p>
             <ActionForm action={createAction} hidden={{}}>
               <label htmlFor="title">Nombre del grupo</label>
-              <input id="title" name="title" required maxLength={80} placeholder="Ej.: Navidad en familia 2026" />
+              <input id="title" name="title" required maxLength={80} autoCapitalize="sentences" enterKeyHint="next" placeholder="Ej.: Navidad en familia 2026" />
               <label htmlFor="names">Participantes (uno por línea)</label>
-              <textarea id="names" name="names" required rows={8} placeholder={"Abuela Rosa\nPablo\nLucía"} />
+              <textarea id="names" name="names" required rows={8} autoCapitalize="words" placeholder={"Abuela Rosa\nPablo\nLucía"} />
               <div className="row">
                 <div>
                   <label htmlFor="date">¿Qué día se dan los regalos?</label>

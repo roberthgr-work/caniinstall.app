@@ -10,9 +10,16 @@ export const metadata: Metadata = {
   title: "Amigo secreto",
   description: "Organiza tu amigo secreto: invitaciones por enlace, confirmación por correo y sorteo automático.",
   robots: { index: false },
+  appleWebApp: { capable: true, title: "Amigo secreto", statusBarStyle: "black-translucent" },
+  formatDetection: { telephone: false },
 };
 
-export const viewport: Viewport = { themeColor: "#c8102e" };
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover", // la app llega hasta los bordes; los márgenes salen de env(safe-area-inset-*)
+  themeColor: "#a00d25",
+};
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

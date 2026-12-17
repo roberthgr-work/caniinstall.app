@@ -1,14 +1,21 @@
 "use client";
 
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import type { FormState } from "@/app/actions";
 
 export function Submit({ children, className = "btn", pending }: { children: ReactNode; className?: string; pending?: string }) {
   const { pending: busy } = useFormStatus();
   return (
-    <button className={className} type="submit" disabled={busy}>
-      {busy ? pending ?? "Un momento…" : children}
+    <button className={className} type="submit" disabled={busy} aria-busy={busy}>
+      {busy ? (
+        <>
+          <span className="spinner" aria-hidden="true" />
+          {pending ?? "Un momento…"}
+        </>
+      ) : (
+        children
+      )}
     </button>
   );
 }
@@ -25,8 +32,15 @@ export function SureSubmit({ children, sure, className = "btn" }: { children: Re
     );
   return (
     <span className="sure">
-      <button className={className} type="submit" disabled={pending}>
-        {pending ? "Un momento…" : sure}
+      <button className={className} type="submit" disabled={pending} aria-busy={pending}>
+        {pending ? (
+          <>
+            <span className="spinner" aria-hidden="true" />
+            Un momento…
+          </>
+        ) : (
+          sure
+        )}
       </button>
       {!pending && (
         <button type="button" className="btn alt sm" onClick={() => setArmed(false)}>
@@ -76,25 +90,105 @@ export function ActionForm({
   );
 }
 
+/** Aviso breve que aparece abajo y se va solo. */
+function useToast() {
+  const [msg, setMsg] = useState("");
+  useEffect(() => {
+    if (!msg) return;
+    const t = setTimeout(() => setMsg(""), 1800);
+    return () => clearTimeout(t);
+  }, [msg]);
+  const node = msg ? (
+    <span className="toast" role="status">
+      {msg}
+    </span>
+  ) : null;
+  return [node, setMsg] as const;
+}
+
+async function copy(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    window.prompt("Copia el texto:", text);
+    return false;
+  }
+}
+
 export function CopyButton({ text, label = "Copiar enlace", className = "btn alt sm" }: { text: string; label?: string; className?: string }) {
-  const [done, setDone] = useState<"" | "ok" | "fail">("");
+  const [toast, show] = useToast();
   return (
-    <button
-      type="button"
-      className={className}
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text);
-          setDone("ok");
-        } catch {
-          setDone("fail");
-          window.prompt("Copia el texto:", text);
-        }
-        setTimeout(() => setDone(""), 2000);
-      }}
-    >
-      {done === "ok" ? "✓ Copiado" : label}
-    </button>
+    <>
+      <button type="button" className={className} onClick={async () => (await copy(text)) && show("✓ Copiado")}>
+        {label}
+      </button>
+      {toast}
+    </>
+  );
+}
+
+/** ¿El dispositivo tiene menú nativo de compartir? Se decide tras montar para no romper la hidratación. */
+function useCanShare() {
+  const [can, setCan] = useState(false);
+  useEffect(() => setCan(typeof navigator !== "undefined" && typeof navigator.share === "function"), []);
+  return can;
+}
+
+/**
+ * Compartir: en el móvil abre el menú nativo (WhatsApp, SMS, Telegram…);
+ * si no existe, copia el texto.
+ */
+export function ShareButton({ text, label, className = "btn" }: { text: string; label: string; className?: string }) {
+  const can = useCanShare();
+  const [toast, show] = useToast();
+  return (
+    <>
+      <button
+        type="button"
+        className={className}
+        onClick={async () => {
+          if (can) {
+            try {
+              await navigator.share({ text });
+              return;
+            } catch (e) {
+              if ((e as Error).name === "AbortError") return; // la persona cerró el menú
+            }
+          }
+          if (await copy(text)) show("✓ Copiado. Pégalo en WhatsApp");
+        }}
+      >
+        {label}
+      </button>
+      {toast}
+    </>
+  );
+}
+
+/** Acciones de cada invitación: un solo botón en móvil, copiar + WhatsApp en escritorio. */
+export function InviteActions({
+  text,
+  shareLabel,
+  copyLabel = "Copiar invitación",
+  className = "btn alt sm",
+  waClassName = className,
+}: {
+  text: string;
+  shareLabel: string;
+  copyLabel?: string;
+  className?: string;
+  waClassName?: string;
+}) {
+  const can = useCanShare();
+  if (can) return <ShareButton text={text} label={shareLabel} className={className} />;
+  return (
+    <>
+      <CopyButton text={text} label={copyLabel} className={className} />
+      <a className={waClassName} href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
+        WhatsApp
+      </a>
+    </>
   );
 }
 
