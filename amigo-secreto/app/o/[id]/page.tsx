@@ -1,0 +1,206 @@
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { Avatar, Gift } from "@/components/Gift";
+import { ActionForm, CopyButton, Submit, SureSubmit } from "@/components/client";
+import { loadAdmin, type Status } from "@/lib/game";
+import { formatDate, inviteMessage } from "@/lib/format";
+import { getOrigin } from "@/lib/origin";
+import { adminAction } from "@/app/actions";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Panel del amigo secreto", referrer: "no-referrer" };
+
+const LABEL: Record<Status, string> = { pending: "Sin respuesta", awaiting: "Falta abrir el correo", confirmed: "Confirmado" };
+
+export default async function Organizer({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ k?: string; nuevo?: string }> }) {
+  const { id } = await params;
+  const { k, nuevo } = await searchParams;
+  const data = await loadAdmin(id, k);
+  if (!data || !k) notFound();
+  const { game, people } = data;
+  const origin = await getOrigin();
+  const hidden = { id, k };
+  const link = (t: string) => `${origin}/i/${t}`;
+  const msgFor = (name: string, t: string) => inviteMessage({ title: game.title, date: game.date, budget: game.budget, name, url: link(t) });
+
+  const confirmed = people.filter((p) => p.status === "confirmed");
+  const pct = people.length ? (confirmed.length / people.length) * 100 : 0;
+  const missing = people.filter((p) => p.status !== "confirmed");
+  const groupMsg =
+    `🎁 ¡Amigo secreto «${game.title}»!` +
+    (game.date ? `\n📅 ${formatDate(game.date)}` : "") +
+    (game.budget ? `\n💶 Presupuesto: ${game.budget}` : "") +
+    `\n\nBusca tu nombre, abre TU enlace y confirma con tu correo:\n\n` +
+    missing.map((p) => `• ${p.name}: ${link(p.inviteToken)}`).join("\n");
+
+  return (
+    <>
+      <header className="top">
+        <div className="hero small">
+          <div>
+            <h1>{game.title}</h1>
+            <p>
+              Panel de organizador
+              {game.date ? ` · ${formatDate(game.date)}` : ""}
+              {game.budget ? ` · ${game.budget}` : ""}
+            </p>
+          </div>
+          <Gift mark={game.drawnAt ? "✓" : "?"} />
+        </div>
+      </header>
+      <main>
+        {nuevo && (
+          <div className="note warn">
+            <b>Guarda este enlace</b> (por ejemplo, en favoritos): es tu panel. No lo compartas, porque quien lo tenga puede hacer el sorteo.{" "}
+            <CopyButton text={`${origin}/o/${id}?k=${k}`} label="Copiar enlace del panel" />
+          </div>
+        )}
+
+        <section className="panel">
+          <div className="big">
+            {confirmed.length} de {people.length}
+          </div>
+          <div className="meter" aria-hidden="true">
+            <i style={{ width: `${pct}%` }} />
+          </div>
+          <p style={{ margin: 0, color: "var(--mute)" }}>personas confirmadas</p>
+        </section>
+
+        {game.drawnAt ? (
+          <section className="panel center">
+            <Gift mark="✓" className="giftbig" />
+            <h2>¡Sorteo hecho!</h2>
+            <p className="lead">
+              Cada persona confirmada recibió por correo el nombre de su amigo secreto. El resultado es secreto: no aparece aquí.
+            </p>
+            <ul className="people" style={{ textAlign: "left" }}>
+              {confirmed.map((p, i) => (
+                <li key={p.id}>
+                  <Avatar name={p.name} i={i} />
+                  <div className="who">
+                    <span className="name">
+                      <b>{p.name}</b>
+                      <span className={`tag ${p.resultSentAt ? "t-confirmed" : "t-awaiting"}`}>{p.resultSentAt ? "Correo enviado" : "Correo pendiente"}</span>
+                    </span>
+                    <span className="mail">{p.email}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {confirmed.some((p) => !p.resultSentAt) && (
+              <ActionForm action={adminAction} hidden={{ ...hidden, op: "resend" }}>
+                <div className="actions">
+                  <Submit pending="Enviando…">✉️ Reenviar correos pendientes</Submit>
+                </div>
+              </ActionForm>
+            )}
+          </section>
+        ) : (
+          <>
+            <section className="panel">
+              <h2><span className="step">1</span>Manda las invitaciones</h2>
+              <p className="lead">
+                Cada persona tiene <b>su propio enlace</b>. Al abrirlo escribe su correo y confirma desde el email que le llega.
+              </p>
+              {missing.length > 0 && (
+                <div className="actions" style={{ marginTop: 0 }}>
+                  <CopyButton text={groupMsg} label={`📋 Copiar mensaje para el grupo (${missing.length})`} className="btn gold" />
+                  <a className="btn wa" href={`https://wa.me/?text=${encodeURIComponent(groupMsg)}`} target="_blank" rel="noreferrer">
+                    Enviar por WhatsApp
+                  </a>
+                </div>
+              )}
+              <ul className="people">
+                {people.map((p, i) => (
+                  <li key={p.id}>
+                    <Avatar name={p.name} i={i} />
+                    <div className="who">
+                      <span className="name">
+                        <b>{p.name}</b>
+                        <span className={`tag t-${p.status}`}>{LABEL[p.status]}</span>
+                      </span>
+                      {(p.email || p.pendingEmail) && <span className="mail">{p.email ?? p.pendingEmail}</span>}
+                      {p.status !== "confirmed" && (
+                        <span className="tools">
+                          <CopyButton text={msgFor(p.name, p.inviteToken)} label="Copiar invitación" />
+                          <a className="btn alt sm" href={`https://wa.me/?text=${encodeURIComponent(msgFor(p.name, p.inviteToken))}`} target="_blank" rel="noreferrer">
+                            WhatsApp
+                          </a>
+                        </span>
+                      )}
+                      <details>
+                        <summary>Más opciones</summary>
+                        {p.status !== "confirmed" && (
+                          <ActionForm action={adminAction} hidden={{ ...hidden, op: "manual", pid: p.id }} className="inline">
+                            <input name="email" type="email" required placeholder="Su correo, si te lo dio en persona" aria-label={`Correo de ${p.name}`} />
+                            <Submit className="btn alt sm">Confirmar a mano</Submit>
+                          </ActionForm>
+                        )}
+                        <ActionForm action={adminAction} hidden={{ ...hidden, op: "remove", pid: p.id }}>
+                          <div className="actions" style={{ marginTop: 8 }}>
+                            <SureSubmit className="btn alt sm" sure={`Sí, quitar a ${p.name}`}>Quitar de la lista</SureSubmit>
+                          </div>
+                        </ActionForm>
+                      </details>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <ActionForm action={adminAction} hidden={{ ...hidden, op: "add" }} className="inline" resetOnOk>
+                <div style={{ flex: "1 1 220px" }}>
+                  <label htmlFor="add-name">Añadir a alguien más</label>
+                  <input id="add-name" name="name" required maxLength={40} placeholder="Nombre" />
+                </div>
+                <Submit className="btn gold">+ Añadir</Submit>
+              </ActionForm>
+            </section>
+
+            <section className="panel center">
+              <h2><span className="step">2</span>¡Hora del sorteo!</h2>
+              <p className="lead">
+                Participan las <b>{confirmed.length} personas confirmadas</b>. Cada una recibirá por correo a quién le regala. Nadie más lo verá, ni tú.
+              </p>
+              {missing.length > 0 && confirmed.length >= 3 && (
+                <p className="note warn">⚠️ {missing.length} persona(s) aún no confirmaron y <b>no entrarán</b> si sorteas ahora.</p>
+              )}
+              {confirmed.length < 3 ? (
+                <p className="note">Hacen falta al menos 3 personas confirmadas.</p>
+              ) : (
+                <ActionForm action={adminAction} hidden={{ ...hidden, op: "draw" }}>
+                  <div className="actions">
+                    <SureSubmit className="btn gold huge" sure="Sí, sortear y enviar correos">🎲 Sortear</SureSubmit>
+                  </div>
+                </ActionForm>
+              )}
+            </section>
+          </>
+        )}
+
+        <section className="panel">
+          <details>
+            <summary>Datos del grupo (fecha, presupuesto, mensaje)</summary>
+            <ActionForm action={adminAction} hidden={{ ...hidden, op: "update" }}>
+              <label htmlFor="g-title">Nombre del grupo</label>
+              <input id="g-title" name="title" defaultValue={game.title} maxLength={80} />
+              <div className="row">
+                <div>
+                  <label htmlFor="g-date">Día de los regalos</label>
+                  <input id="g-date" name="date" type="date" defaultValue={game.date} />
+                </div>
+                <div>
+                  <label htmlFor="g-budget">Presupuesto</label>
+                  <input id="g-budget" name="budget" defaultValue={game.budget} maxLength={30} placeholder="Ej.: 20 €" />
+                </div>
+              </div>
+              <label htmlFor="g-note">Mensaje para todos</label>
+              <input id="g-note" name="note" defaultValue={game.note} maxLength={300} />
+              <div className="actions">
+                <Submit className="btn alt">Guardar</Submit>
+              </div>
+            </ActionForm>
+          </details>
+        </section>
+      </main>
+    </>
+  );
+}
