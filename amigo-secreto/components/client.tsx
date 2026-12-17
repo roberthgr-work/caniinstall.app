@@ -89,7 +89,7 @@ export function SureSubmit({
 function useSheetDrag(onClose: () => void) {
   const start = useRef<{ y: number; t: number; id: number } | null>(null);
   const reset = (el: HTMLElement) => {
-    el.style.transition = "transform 200ms cubic-bezier(0.23, 1, 0.32, 1)";
+    el.style.transition = "transform 200ms var(--ease-out)";
     el.style.transform = "";
   };
   return {

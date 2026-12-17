@@ -12,6 +12,8 @@
   --mute: light-dark(#6d5357, #c9adb1);
   /* Curvas con más carácter que las de serie (ease-out fuerte para UI). */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  /* Curva de hoja tipo iOS (Ionic) para lo que entra desde abajo. */
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-x: max(16px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
@@ -174,7 +176,8 @@ ul.people .btn.alt { background: var(--card); border: 2px solid var(--line); }
   transform: translateY(-2px) rotate(45deg); transition: transform 200ms var(--ease-out);
 }
 .disclosure-trigger[data-state="open"] .chev { transform: translateY(2px) rotate(-135deg); }
-.disclosure-content { overflow: hidden; }
+/* clip + margen: recorta la animación de altura sin cortar los contornos de foco. */
+.disclosure-content { overflow: clip; overflow-clip-margin: 6px; }
 .disclosure-content[data-state="open"] { animation: slide-down 220ms var(--ease-out); }
 .disclosure-content[data-state="closed"] { animation: slide-up 160ms var(--ease-out); }
 @keyframes slide-down { from { height: 0; opacity: 0; } to { height: var(--radix-collapsible-content-height); opacity: 1; } }
@@ -239,7 +242,7 @@ ul.people .btn.alt { background: var(--card); border: 2px solid var(--line); }
   .grabber { display: block; width: 40px; height: 5px; border-radius: 99px; background: var(--line); margin: -10px auto 14px; }
   .dlg-actions { flex-direction: column-reverse; }
   .dlg-actions .btn { width: 100%; }
-  .dlg[data-state="open"] { animation: sheet-in 320ms cubic-bezier(0.32, 0.72, 0, 1); }
+  .dlg[data-state="open"] { animation: sheet-in 320ms var(--ease-drawer); }
   .dlg[data-state="closed"] { animation: sheet-out 200ms var(--ease-out); }
 }
 @keyframes sheet-in { from { transform: translateY(100%); } }
@@ -252,7 +255,7 @@ ul.people .btn.alt { background: var(--card); border: 2px solid var(--line); }
 .progress .count { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .big { font: 700 clamp(38px, 8vw, 60px) var(--font-title), sans-serif; color: var(--red2); line-height: 1; }
 .meter { height: 14px; border-radius: 999px; background: var(--soft); overflow: hidden; }
-.meter i { display: block; height: 100%; background: var(--ok); transform-origin: left; transition: transform 400ms var(--ease-out); }
+.meter i { display: block; height: 100%; background: var(--ok); transform-origin: left; transition: transform 300ms var(--ease-out); }
 
 /* ---------- avisos ---------- */
 .note { background: var(--soft); border-radius: 16px; padding: 14px 16px; font-size: 16px; }
@@ -296,8 +299,7 @@ ul.groups span { color: var(--mute); font-size: 15px; white-space: nowrap; }
   padding: 10px var(--safe-x) calc(10px + var(--safe-bottom));
   background: var(--card); border-top: 2px solid var(--line);
   display: flex; gap: 10px; align-items: center; justify-content: center;
-  transition: transform 250ms var(--ease-out), opacity 250ms var(--ease-out);
-  @starting-style { transform: translateY(100%); opacity: 0; }
+  /* Sin animación de entrada: el panel se abre muchas veces y la barra debe estar ahí sin más. */
 }
 .dock .btn { flex: 1 1 auto; max-width: 520px; }
 /* Mientras se escribe, la barra no flota sobre el teclado ni tapa el campo. */
@@ -325,9 +327,9 @@ body:has(:is(input, textarea):focus) .dock { display: none; }
 /* Menos movimiento: se mantienen los fundidos, se quitan desplazamientos y escalas. */
 @media (prefers-reduced-motion: reduce) {
   .btn:active:not(:disabled), ul.groups a:active { transform: none; }
-  .reveal, .dock { transition: opacity 200ms ease; @starting-style { transform: none; filter: none; } }
+  .reveal { transition: opacity 200ms ease; @starting-style { transform: none; filter: none; } }
   .dlg[data-state], .toast[data-state="open"], .select-content, .disclosure-content[data-state] { animation: fade-in 200ms ease; }
-  .dlg[data-state="closed"], .toast[data-state="closed"] { animation: fade-out 150ms ease; }
+  .dlg[data-state="closed"], .toast[data-state="closed"], .disclosure-content[data-state="closed"] { animation: fade-out 150ms ease; }
   .spinner { animation-duration: 1.2s; }
   .chev, .meter i { transition: none; }
 }
