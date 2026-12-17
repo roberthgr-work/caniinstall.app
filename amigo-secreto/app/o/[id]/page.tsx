@@ -133,7 +133,7 @@ export default async function Organizer({ params, searchParams }: { params: Prom
                       )}
                       {p.status === "pending" && (
                         <span className="tools">
-                          <InviteActions text={msgFor(p.name, p.inviteToken)} shareLabel={`📤 Enviar a ${p.name}`} />
+                          <InviteActions text={msgFor(p.name, p.inviteToken)} shareLabel="📤 Enviar su invitación" />
                         </span>
                       )}
                       {drawn && (
@@ -147,7 +147,7 @@ export default async function Organizer({ params, searchParams }: { params: Prom
                                 className="btn alt sm"
                                 title={`¿Sacar a ${p.name} del sorteo?`}
                                 text="Solo cambia el amigo secreto de quien le regalaba, y le llega un correo."
-                                sure={`Sí, sacar a ${p.name}`}
+                                sure="Sí, sacar del sorteo"
                               >
                                 Sacar del sorteo
                               </SureSubmit>
@@ -189,7 +189,7 @@ export default async function Organizer({ params, searchParams }: { params: Prom
               <ActionForm action={adminAction} hidden={{ ...hidden, op: "add" }} className="inline" resetOnOk>
                 <div style={{ flex: "1 1 220px" }}>
                   <label htmlFor="add-name">Añadir a alguien más</label>
-                  <input id="add-name" name="name" required maxLength={40} autoCapitalize="words" enterKeyHint="done" placeholder="Nombre" />
+                  <input id="add-name" name="name" required maxLength={40} autoCapitalize="words" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done" placeholder="Nombre" />
                 </div>
                 <Submit className="btn gold">+ Añadir</Submit>
               </ActionForm>
@@ -205,7 +205,7 @@ export default async function Organizer({ params, searchParams }: { params: Prom
                       {p.email && <span className="mail">{p.email}</span>}
                       {p.status === "pending" && (
                         <span className="tools">
-                          <InviteActions text={msgFor(p.name, p.inviteToken)} shareLabel={`📤 Enviar a ${p.name}`} />
+                          <InviteActions text={msgFor(p.name, p.inviteToken)} shareLabel="📤 Enviar su invitación" />
                         </span>
                       )}
                       <Disclosure summary="Más opciones">
@@ -223,7 +223,7 @@ export default async function Organizer({ params, searchParams }: { params: Prom
                         )}
                         <ActionForm action={adminAction} hidden={{ ...hidden, op: "remove", pid: p.id }}>
                           <div className="actions" style={{ marginTop: 8 }}>
-                            <SureSubmit className="btn alt sm" title={`¿Quitar a ${p.name}?`} text="Su enlace dejará de funcionar." sure={`Sí, quitar a ${p.name}`}>
+                            <SureSubmit className="btn alt sm" title={`¿Quitar a ${p.name}?`} text="Su enlace dejará de funcionar." sure="Sí, quitar">
                               Quitar de la lista
                             </SureSubmit>
                           </div>
@@ -304,7 +304,7 @@ export default async function Organizer({ params, searchParams }: { params: Prom
           <Disclosure summary="Datos del grupo (fecha, presupuesto, mensaje)">
             <ActionForm action={adminAction} hidden={{ ...hidden, op: "update" }}>
               <label htmlFor="g-title">Nombre del grupo</label>
-              <input id="g-title" name="title" defaultValue={game.title} maxLength={80} />
+              <input id="g-title" name="title" defaultValue={game.title} maxLength={80} autoComplete="off" enterKeyHint="next" />
               <div className="row">
                 <div>
                   <label htmlFor="g-date">Día de los regalos</label>
@@ -312,11 +312,11 @@ export default async function Organizer({ params, searchParams }: { params: Prom
                 </div>
                 <div>
                   <label htmlFor="g-budget">Presupuesto</label>
-                  <input id="g-budget" name="budget" defaultValue={game.budget} maxLength={30} placeholder="Ej.: 20 €" />
+                  <input id="g-budget" name="budget" defaultValue={game.budget} maxLength={30} autoComplete="off" enterKeyHint="next" placeholder="Ej.: 20 €" />
                 </div>
               </div>
               <label htmlFor="g-note">Mensaje para todos</label>
-              <input id="g-note" name="note" defaultValue={game.note} maxLength={300} />
+              <input id="g-note" name="note" defaultValue={game.note} maxLength={300} autoComplete="off" autoCapitalize="sentences" enterKeyHint="done" />
               <div className="actions">
                 <Submit className="btn alt">Guardar</Submit>
               </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { AlertDialog } from "radix-ui";
 import type { FormState } from "@/app/actions";
@@ -55,8 +55,10 @@ export function SureSubmit({
 }) {
   const { pending } = useFormStatus();
   const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const drag = useSheetDrag(() => setOpen(false));
   return (
-    <AlertDialog.Root>
+    <AlertDialog.Root open={open} onOpenChange={setOpen}>
       <AlertDialog.Trigger asChild>
         <button ref={trigger} type="button" className={className} disabled={pending} aria-busy={pending}>
           <BusyLabel busy={pending}>{children}</BusyLabel>
@@ -64,7 +66,8 @@ export function SureSubmit({
       </AlertDialog.Trigger>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="dlg-overlay" />
-        <AlertDialog.Content className="dlg" {...(text ? {} : { "aria-describedby": undefined })}>
+        <AlertDialog.Content className="dlg" {...drag} {...(text ? {} : { "aria-describedby": undefined })}>
+          <div className="grabber" aria-hidden="true" />
           <AlertDialog.Title className="dlg-title">{title}</AlertDialog.Title>
           {text && <AlertDialog.Description className="dlg-text">{text}</AlertDialog.Description>}
           <div className="dlg-actions">
@@ -77,6 +80,48 @@ export function SureSubmit({
       </AlertDialog.Portal>
     </AlertDialog.Root>
   );
+}
+
+/**
+ * Hoja inferior arrastrable (solo en el móvil): se cierra al bajarla un poco o con
+ * un gesto rápido, como las hojas nativas. Hacia arriba ofrece resistencia.
+ */
+function useSheetDrag(onClose: () => void) {
+  const start = useRef<{ y: number; t: number; id: number } | null>(null);
+  const reset = (el: HTMLElement) => {
+    el.style.transition = "transform 200ms cubic-bezier(0.23, 1, 0.32, 1)";
+    el.style.transform = "";
+  };
+  return {
+    onPointerDown(e: ReactPointerEvent<HTMLElement>) {
+      if (start.current || e.pointerType === "mouse" || !matchMedia("(max-width: 600px)").matches) return; // un solo dedo
+      if ((e.target as HTMLElement).closest("button, a")) return; // los botones se pulsan, no se arrastran
+      start.current = { y: e.clientY, t: performance.now(), id: e.pointerId };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      e.currentTarget.style.transition = "none";
+    },
+    onPointerMove(e: ReactPointerEvent<HTMLElement>) {
+      const s = start.current;
+      if (!s || e.pointerId !== s.id) return;
+      const dy = e.clientY - s.y;
+      // Hacia abajo sigue al dedo; hacia arriba, cada vez cuesta más.
+      const y = dy > 0 ? dy : -Math.sqrt(-dy) * 2;
+      e.currentTarget.style.transform = `translateY(${y}px)`;
+    },
+    onPointerUp(e: ReactPointerEvent<HTMLElement>) {
+      const s = start.current;
+      if (!s || e.pointerId !== s.id) return;
+      start.current = null;
+      const dy = e.clientY - s.y;
+      const velocity = dy / (performance.now() - s.t);
+      if (dy > 90 || (dy > 10 && velocity > 0.11)) onClose();
+      else reset(e.currentTarget);
+    },
+    onPointerCancel(e: ReactPointerEvent<HTMLElement>) {
+      start.current = null;
+      reset(e.currentTarget);
+    },
+  };
 }
 
 type Action = (s: FormState, fd: FormData) => Promise<FormState>;
@@ -221,7 +266,14 @@ export function Reveal({ name }: { name: string }) {
       </button>
     </div>
   ) : (
-    <button type="button" className="btn gold huge block" onClick={() => setShown(true)}>
+    <button
+      type="button"
+      className="btn gold huge block"
+      onClick={() => {
+        navigator.vibrate?.(12); // toque háptico donde existe (Android)
+        setShown(true);
+      }}
+    >
       🎁 Ver a quién le regalo
     </button>
   );

@@ -67,6 +67,7 @@ header.top {
 }
 
 /* ---------- estructura ---------- */
+#aviso { scroll-margin-top: 16px; }
 main { max-width: 1000px; margin: auto; padding: 20px var(--safe-x) calc(48px + var(--safe-bottom)); display: grid; gap: 18px; }
 .panel { background: var(--card); border: 2px solid var(--line); border-radius: 22px; padding: 22px; }
 .panel h2 { font-size: clamp(24px, 4.5vw, 34px); color: var(--red2); }
@@ -93,7 +94,7 @@ textarea { min-height: 110px; resize: vertical; }
 .btn {
   font: 700 19px var(--font-title), sans-serif; border: 0; border-radius: 16px; padding: 14px 24px; min-height: 56px;
   background: var(--red); color: #fff; cursor: pointer; display: inline-flex; align-items: center; gap: 10px;
-  justify-content: center; text-decoration: none; user-select: none; -webkit-user-select: none;
+  justify-content: center; text-decoration: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   transition: transform 160ms var(--ease-out), filter 150ms ease, border-color 150ms ease;
 }
 /* Respuesta inmediata al pulsar: la interfaz «escucha». */
@@ -165,6 +166,8 @@ ul.people .btn.alt { background: var(--card); border: 2px solid var(--line); }
 }
 /* La flecha va pegada a la última palabra, aunque el texto ocupe dos líneas. */
 .disclosure-trigger .chev { display: inline-block; margin-left: 8px; vertical-align: 0.15em; }
+.disclosure-trigger:active, .linkish:active { opacity: .6; }
+.select-item:active { background: var(--line); }
 .disclosure-trigger:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; border-radius: 8px; }
 .chev {
   flex: none; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2.5px 2.5px 0;
@@ -195,7 +198,7 @@ ul.people .btn.alt { background: var(--card); border: 2px solid var(--line); }
   transform-origin: var(--radix-select-content-transform-origin);
   animation: pop-in 180ms var(--ease-out);
 }
-.select-viewport { padding: 6px; }
+.select-viewport { padding: 6px; overscroll-behavior: contain; }
 .select-item {
   font-size: 17px; font-weight: 600; min-height: 46px; padding: 10px 12px; border-radius: 10px; cursor: pointer;
   display: flex; align-items: center; justify-content: space-between; gap: 10px; outline: none; user-select: none;
@@ -213,6 +216,8 @@ ul.people .btn.alt { background: var(--card); border: 2px solid var(--line); }
   border-radius: 24px; padding: 24px; box-shadow: 0 24px 60px #0005;
 }
 .dlg:focus { outline: none; }
+.dlg { overscroll-behavior: contain; }
+.grabber { display: none; }
 .dlg-title { font: 700 24px var(--font-title), sans-serif; margin: 0 0 8px; }
 .dlg-text { margin: 0; color: var(--mute); }
 .dlg-actions { display: flex; gap: 10px; margin-top: 22px; justify-content: flex-end; flex-wrap: wrap; }
@@ -230,6 +235,8 @@ ul.people .btn.alt { background: var(--card); border: 2px solid var(--line); }
     left: 0; right: 0; top: auto; bottom: 0; width: auto; transform: none;
     border-radius: 24px 24px 0 0; padding: 22px var(--safe-x) calc(20px + var(--safe-bottom));
   }
+  .dlg { touch-action: none; } /* el arrastre lo gestiona la hoja */
+  .grabber { display: block; width: 40px; height: 5px; border-radius: 99px; background: var(--line); margin: -10px auto 14px; }
   .dlg-actions { flex-direction: column-reverse; }
   .dlg-actions .btn { width: 100%; }
   .dlg[data-state="open"] { animation: sheet-in 320ms cubic-bezier(0.32, 0.72, 0, 1); }
@@ -293,6 +300,8 @@ ul.groups span { color: var(--mute); font-size: 15px; white-space: nowrap; }
   @starting-style { transform: translateY(100%); opacity: 0; }
 }
 .dock .btn { flex: 1 1 auto; max-width: 520px; }
+/* Mientras se escribe, la barra no flota sobre el teclado ni tapa el campo. */
+body:has(:is(input, textarea):focus) .dock { display: none; }
 .dock .hint { font-size: 14px; color: var(--mute); font-weight: 700; white-space: nowrap; }
 
 /* ---------- aviso efímero (Radix Toast) ---------- */

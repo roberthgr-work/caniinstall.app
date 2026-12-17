@@ -49,9 +49,9 @@ export default async function Home() {
             <p className="lead">Solo hace falta un nombre y la lista de participantes.</p>
             <ActionForm action={createAction} hidden={{}}>
               <label htmlFor="title">Nombre del grupo</label>
-              <input id="title" name="title" required maxLength={80} autoCapitalize="sentences" enterKeyHint="next" placeholder="Ej.: Navidad en familia 2026" />
+              <input id="title" name="title" required maxLength={80} autoCapitalize="sentences" autoComplete="off" enterKeyHint="next" placeholder="Ej.: Navidad en familia 2026" />
               <label htmlFor="names">Participantes (uno por línea)</label>
-              <textarea id="names" name="names" required rows={8} autoCapitalize="words" placeholder={"Abuela Rosa\nPablo\nLucía"} />
+              <textarea id="names" name="names" required rows={8} autoCapitalize="words" autoComplete="off" autoCorrect="off" spellCheck={false} placeholder={"Abuela Rosa\nPablo\nLucía"} />
               <div className="row">
                 <div>
                   <label htmlFor="date">¿Qué día se dan los regalos?</label>
@@ -59,11 +59,11 @@ export default async function Home() {
                 </div>
                 <div>
                   <label htmlFor="budget">Presupuesto por regalo</label>
-                  <input id="budget" name="budget" maxLength={30} placeholder="Ej.: 20 €" />
+                  <input id="budget" name="budget" maxLength={30} autoComplete="off" enterKeyHint="next" placeholder="Ej.: 20 €" />
                 </div>
               </div>
               <label htmlFor="note">Mensaje para todos (opcional)</label>
-              <input id="note" name="note" maxLength={300} placeholder="Ej.: Nos vemos en casa de la abuela a las 18:00" />
+              <input id="note" name="note" maxLength={300} autoComplete="off" autoCapitalize="sentences" enterKeyHint="done" placeholder="Ej.: Nos vemos en casa de la abuela a las 18:00" />
               <div className="actions">
                 <Submit pending="Creando…">Crear grupo →</Submit>
               </div>
