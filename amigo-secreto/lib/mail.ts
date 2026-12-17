@@ -72,6 +72,30 @@ ${details(game)}<p>Guarda el secreto hasta el día del intercambio. 🎄</p>`
   };
 }
 
+export function changeMail(game: Game, name: string, to: string, friend: string): Mail {
+  return {
+    to,
+    subject: `🔄 Cambio en tu amigo secreto de «${game.title}»`,
+    html: wrap(
+      "Hubo un cambio en el grupo",
+      `<p>Hola <b>${esc(name)}</b>:</p><p>Alguien del grupo ya no participa, así que tuvimos que ajustar el sorteo. <b>Olvida el nombre anterior</b>: tu amigo secreto ahora es…</p>
+<p style="font-size:34px;font-weight:bold;color:#c8102e;text-align:center;background:#fff3cc;border-radius:14px;padding:18px;margin:16px 0">${esc(friend)}</p>
+${details(game)}<p>Como siempre, guarda el secreto. 🤫</p>`
+    ),
+    text: `Hola ${name}: hubo un cambio en el amigo secreto «${game.title}». Olvida el nombre anterior: ahora le regalas a ${friend}.`,
+  };
+}
+
+/** Aviso al organizador (nunca incluye quién le regala a quién). */
+export function noticeMail(game: Game, to: string, subject: string, lines: string[], url: string): Mail {
+  return {
+    to,
+    subject,
+    html: wrap(esc(subject), `${lines.map((l) => `<p>${esc(l)}</p>`).join("")}${button(url, "Abrir mi panel")}`),
+    text: `${lines.join("\n")}\n${url}`,
+  };
+}
+
 export function organizerMail(game: Game, to: string, url: string): Mail {
   return {
     to,

@@ -7,7 +7,12 @@ import {
   EMAIL_RE,
   OwnerLimitError,
   UserError,
+  addExclusion,
   addParticipant,
+  includeLate,
+  removeExclusion,
+  withdrawByOrganizer,
+  withdrawSelf,
   canOrganize,
   confirmInvite,
   createGame,
@@ -62,13 +67,27 @@ export async function confirmAction(fd: FormData) {
   if (!email) redirect(`/entrar?next=${encodeURIComponent(`/i/${t}/confirmar`)}`);
   let err = "";
   try {
-    await confirmInvite(t, email);
+    await confirmInvite(t, email, await getOrigin());
   } catch (e) {
     err = e instanceof OwnerLimitError ? "organizador" : e instanceof UserError ? "ocupada" : "error";
     if (!(e instanceof UserError)) console.error(e);
   }
   if (err) redirect(`/i/${t}?e=${err}`);
   redirect(`/i/${t}?ok=1`);
+}
+
+export async function withdrawAction(fd: FormData) {
+  const t = s(fd, "token");
+  const email = await currentEmail();
+  if (!email) redirect(`/i/${t}`);
+  let err = "";
+  try {
+    await withdrawSelf(t, email, await getOrigin());
+  } catch (e) {
+    err = e instanceof UserError ? "salida" : "error";
+    if (!(e instanceof UserError)) console.error(e);
+  }
+  redirect(err ? `/i/${t}?e=${err}` : `/i/${t}?bye=1`);
 }
 
 export async function changeAccountAction(fd: FormData) {
@@ -102,6 +121,7 @@ export async function adminAction(_: FormState, fd: FormData): Promise<FormState
   const id = s(fd, "id");
   const email = await currentEmail();
   if (!email) redirect(`/entrar?next=${encodeURIComponent(`/o/${id}`)}`);
+  let flash = "";
   try {
     let ok = "Guardado.";
     switch (s(fd, "op")) {
@@ -120,6 +140,24 @@ export async function adminAction(_: FormState, fd: FormData): Promise<FormState
         await releaseSlot(id, email, s(fd, "pid"));
         ok = "Plaza liberada. Vuelve a mandarle su enlace.";
         break;
+      case "exclude-add":
+        await addExclusion(id, email, s(fd, "a"), s(fd, "b"));
+        ok = "Listo: esas dos personas no se tocarán entre sí.";
+        break;
+      case "exclude-remove":
+        await removeExclusion(id, email, s(fd, "key"));
+        ok = "Pareja quitada.";
+        break;
+      case "kick": {
+        const r = await withdrawByOrganizer(id, email, s(fd, "pid"));
+        flash = r.redraw ? "resorteo" : r.reassigned ? `salida-${r.reassigned}` : "salida-0";
+        break;
+      }
+      case "include": {
+        const r = await includeLate(id, email, s(fd, "pid"));
+        flash = r.failed ? "incluida-fallo" : "incluida";
+        break;
+      }
       case "draw": {
         const failed = await drawGame(id, email);
         ok = failed ? `Sorteo hecho, pero ${failed} correo(s) no salieron. Pulsa «Reenviar».` : "¡Sorteo hecho! Todos recibieron su correo.";
@@ -134,8 +172,10 @@ export async function adminAction(_: FormState, fd: FormData): Promise<FormState
         return { error: "Acción desconocida." };
     }
     revalidatePath(`/o/${id}`);
-    return { ok };
+    if (!flash) return { ok };
   } catch (e) {
     return fail(e);
   }
+  // El botón desaparece tras sacar/incluir: el aviso se muestra arriba del panel.
+  redirect(`/o/${id}?hecho=${flash}#aviso`);
 }

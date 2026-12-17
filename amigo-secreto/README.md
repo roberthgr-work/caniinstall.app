@@ -50,6 +50,21 @@ CREATE_SECRET=tu-clave ORGANIZADOR_EMAIL=tu@correo.com FECHA=2026-12-24 PRESUPUE
 
 El grupo queda a nombre de `ORGANIZADOR_EMAIL`, que además recibe un correo con el enlace a su panel. Entra con ese correo (Google o enlace) y lo verás en **Mis grupos**. `FECHA` y `PRESUPUESTO` son opcionales y se pueden cambiar desde el panel.
 
+El script ya incluye la pareja **Elisa ↔ Larisa** (madre e hija): ninguna de las dos le tocará a la otra, en ningún sentido. Se pueden añadir o quitar más parejas desde el panel antes del sorteo.
+
+## Casos especiales
+
+| Qué pasa | Qué hace la app |
+| --- | --- |
+| Alguien no puede ir **antes** del sorteo | Pulsa «Dejar el juego» en su invitación (o quien organiza lo quita de la lista). No entra en el sorteo. |
+| Alguien se retira **después** del sorteo (p. ej. Alex) | Quien regalaba a Alex pasa a regalarle a quien le tocaba a Alex. Solo esa persona recibe un correo «🔄 Cambio en tu amigo secreto». Si eso rompería una pareja excluida, se intercambia con otra persona (2 correos). Solo si no hay otra salida se vuelve a sortear entre los que quedan. |
+| Quien organiza se entera por teléfono | En el panel, «¿Ya no puede participar?» → «Sacar del sorteo». Mismo arreglo mínimo. |
+| Alguien confirma **tarde** | Se le avisa de que el sorteo ya se hizo y a quien organiza le llega un correo. En el panel aparece «Confirmó tarde» → «Incluir en el sorteo»: entra en el círculo y solo a una persona le cambia su amigo secreto. |
+| Las parejas excluidas hacen imposible el sorteo | El panel lo avisa y no deja sortear hasta que se quite una pareja o confirme más gente. |
+| Quedarían menos de 3 personas | No se permite la salida: hay que hablarlo con el grupo. |
+
+En todos los casos nadie, tampoco quien organiza, ve quién le regala a quién: el panel solo muestra a quién se le envió el correo.
+
 ## Desarrollo local
 
 ```bash

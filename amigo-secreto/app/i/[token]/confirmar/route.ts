@@ -9,7 +9,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
   const email = await currentEmail();
   if (!email) return back();
   try {
-    await confirmInvite(token, email);
+    await confirmInvite(token, email, (process.env.APP_URL ?? new URL(req.url).origin).replace(/\/$/, ""));
     return back("?ok=1");
   } catch (e) {
     return back(e instanceof OwnerLimitError ? "?e=organizador" : e instanceof UserError ? "?e=ocupada" : "?e=error");

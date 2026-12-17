@@ -3,18 +3,19 @@ import { currentEmail } from "@/auth";
 import type { Metadata } from "next";
 import { Avatar, Gift } from "@/components/Gift";
 import { ActionForm, InviteActions, ShareButton, Submit, SureSubmit } from "@/components/client";
-import { loadOwned, type Status } from "@/lib/game";
+import { drawIsPossible, inDraw, loadOwned, type Status } from "@/lib/game";
+import { pairKey } from "@/lib/assign";
 import { formatDate, inviteMessage } from "@/lib/format";
 import { getOrigin } from "@/lib/origin";
 import { adminAction } from "@/app/actions";
 
 export const metadata: Metadata = { title: "Panel del amigo secreto", referrer: "no-referrer" };
 
-const LABEL: Record<Status, string> = { pending: "Sin confirmar", confirmed: "Confirmado" };
+const LABEL: Record<Status, string> = { pending: "Sin confirmar", confirmed: "Confirmado", declined: "No participa" };
 
-export default async function Organizer({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ nuevo?: string }> }) {
+export default async function Organizer({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ nuevo?: string; hecho?: string }> }) {
   const { id } = await params;
-  const { nuevo } = await searchParams;
+  const { nuevo, hecho } = await searchParams;
   const email = await currentEmail();
   if (!email) redirect(`/entrar?next=${encodeURIComponent(`/o/${id}`)}`);
   const data = await loadOwned(id, email);
@@ -25,9 +26,14 @@ export default async function Organizer({ params, searchParams }: { params: Prom
   const link = (t: string) => `${origin}/i/${t}`;
   const msgFor = (name: string, t: string) => inviteMessage({ title: game.title, date: game.date, budget: game.budget, name, url: link(t) });
 
-  const confirmed = people.filter((p) => p.status === "confirmed");
-  const pct = people.length ? (confirmed.length / people.length) * 100 : 0;
-  const missing = people.filter((p) => p.status !== "confirmed");
+  const active = people.filter((p) => p.status !== "declined");
+  const confirmed = active.filter((p) => p.status === "confirmed");
+  const pct = active.length ? (confirmed.length / active.length) * 100 : 0;
+  const missing = active.filter((p) => p.status === "pending");
+  const nameOf = new Map(people.map((p) => [p.id, p.name]));
+  const exclusions = game.exclusions ?? [];
+  const possible = drawIsPossible(game, people);
+  const late = confirmed.filter((p) => !inDraw(p));
   const groupMsg =
     `🎁 ¡Amigo secreto «${game.title}»!` +
     (game.date ? `\n📅 ${formatDate(game.date)}` : "") +
@@ -57,10 +63,24 @@ export default async function Organizer({ params, searchParams }: { params: Prom
           </div>
         )}
 
+        {hecho && (
+          <div className="note" id="aviso" role="status">
+            {hecho === "incluida"
+              ? "✅ Incluida en el sorteo. Recibió su correo, y solo a una persona le cambió su amigo secreto (también avisada). Tú no ves a quién."
+              : hecho === "incluida-fallo"
+                ? "⚠️ Incluida en el sorteo, pero algún correo no salió. Pulsa «Reenviar correos pendientes»."
+                : hecho === "resorteo"
+                  ? "✅ Hecho. No había otra forma de cumplir las parejas, así que se volvió a sortear entre los que quedan y todos recibieron un correo nuevo."
+                  : hecho === "salida-0"
+                    ? "✅ Hecho. Ya no participa."
+                    : `✅ Hecho. Reasignamos solo a ${hecho === "salida-1" ? "1 persona" : `${hecho.replace("salida-", "")} personas`}, que ya recibieron su correo. Nadie ve quién regala a quién, tampoco tú.`}
+          </div>
+        )}
+
         <section className="panel progress" aria-label="Progreso">
           <div className="count">
             <span className="big">
-              {confirmed.length} de {people.length}
+              {confirmed.length} de {active.length}
             </span>
             <span style={{ color: "var(--mute)", fontWeight: 700 }}>confirmadas</span>
           </div>
@@ -76,21 +96,63 @@ export default async function Organizer({ params, searchParams }: { params: Prom
             <p className="lead">
               Cada persona recibió por correo el nombre de su amigo secreto y puede verlo en su invitación entrando con su cuenta. 🔒 Nadie más puede verlo, tampoco tú.
             </p>
+            {late.length > 0 && (
+              <p className="note warn" style={{ textAlign: "left" }}>
+                ⏳ <b>{late.map((p) => p.name).join(", ")}</b> {late.length === 1 ? "confirmó" : "confirmaron"} después del sorteo. Pulsa «Incluir en el sorteo»: solo a una persona le cambiará su amigo secreto y le avisamos por correo.
+              </p>
+            )}
             <ul className="people" style={{ textAlign: "left" }}>
-              {confirmed.map((p, i) => (
-                <li key={p.id}>
-                  <Avatar name={p.name} i={i} />
-                  <div className="who">
-                    <span className="name">
-                      <b>{p.name}</b>
-                      <span className={`tag ${p.resultSentAt ? "t-confirmed" : "t-awaiting"}`}>{p.resultSentAt ? "Correo enviado" : "Correo pendiente"}</span>
-                    </span>
-                    <span className="mail">{p.email}</span>
-                  </div>
-                </li>
-              ))}
+              {people.map((p, i) => {
+                const drawn = inDraw(p);
+                const tag = drawn
+                  ? p.resultSentAt
+                    ? ["t-confirmed", "Correo enviado"]
+                    : ["t-awaiting", "Correo pendiente"]
+                  : p.status === "confirmed"
+                    ? ["t-awaiting", "Confirmó tarde"]
+                    : p.status === "declined"
+                      ? ["t-declined", "Se retiró"]
+                      : ["t-pending", "Sin confirmar"];
+                return (
+                  <li key={p.id}>
+                    <Avatar name={p.name} i={i} />
+                    <div className="who">
+                      <span className="name">
+                        <b>{p.name}</b>
+                        <span className={`tag ${tag[0]}`}>{tag[1]}</span>
+                      </span>
+                      {p.email && p.status !== "declined" && <span className="mail">{p.email}</span>}
+                      {!drawn && p.status === "confirmed" && (
+                        <ActionForm action={adminAction} hidden={{ ...hidden, op: "include", pid: p.id }}>
+                          <div className="actions" style={{ marginTop: 8 }}>
+                            <Submit className="btn gold sm" pending="Incluyendo…">➕ Incluir en el sorteo</Submit>
+                          </div>
+                        </ActionForm>
+                      )}
+                      {p.status === "pending" && (
+                        <span className="tools">
+                          <InviteActions text={msgFor(p.name, p.inviteToken)} shareLabel={`📤 Enviar a ${p.name}`} />
+                        </span>
+                      )}
+                      {drawn && (
+                        <details>
+                          <summary>¿Ya no puede participar?</summary>
+                          <ActionForm action={adminAction} hidden={{ ...hidden, op: "kick", pid: p.id }}>
+                            <p style={{ margin: "4px 0 0", fontSize: 15, color: "var(--mute)" }}>
+                              Sacamos a {p.name} y reasignamos solo a quien le tocaba regalarle. Esa persona recibe un correo nuevo. Nadie ve quién era, tampoco tú.
+                            </p>
+                            <div className="actions" style={{ marginTop: 8 }}>
+                              <SureSubmit className="btn alt sm" sure={`Sí, sacar a ${p.name}`}>Sacar del sorteo</SureSubmit>
+                            </div>
+                          </ActionForm>
+                        </details>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
-            {confirmed.some((p) => !p.resultSentAt) && (
+            {confirmed.some((p) => inDraw(p) && !p.resultSentAt) && (
               <ActionForm action={adminAction} hidden={{ ...hidden, op: "resend" }}>
                 <div className="actions">
                   <Submit pending="Enviando…">✉️ Reenviar correos pendientes</Submit>
@@ -126,7 +188,7 @@ export default async function Organizer({ params, searchParams }: { params: Prom
                         <span className={`tag t-${p.status}`}>{LABEL[p.status]}</span>
                       </span>
                       {p.email && <span className="mail">{p.email}</span>}
-                      {p.status !== "confirmed" && (
+                      {p.status === "pending" && (
                         <span className="tools">
                           <InviteActions text={msgFor(p.name, p.inviteToken)} shareLabel={`📤 Enviar a ${p.name}`} />
                         </span>
@@ -162,17 +224,60 @@ export default async function Organizer({ params, searchParams }: { params: Prom
               </ActionForm>
             </section>
 
+            <section className="panel">
+              <h2><span className="step">2</span>Parejas que no se regalan</h2>
+              <p className="lead">
+                Por ejemplo madre e hija, o una pareja que ya se hace regalos. Funciona en los dos sentidos: ninguna de las dos le tocará a la otra.
+              </p>
+              {exclusions.length > 0 && (
+                <ul className="pairs">
+                  {exclusions.map(([a, b]) => (
+                    <li key={pairKey(a, b)}>
+                      <span>
+                        <b>{nameOf.get(a)}</b> ↔ <b>{nameOf.get(b)}</b>
+                      </span>
+                      <ActionForm action={adminAction} hidden={{ ...hidden, op: "exclude-remove", key: pairKey(a, b) }}>
+                        <Submit className="btn alt sm" pending="…">Quitar</Submit>
+                      </ActionForm>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {people.length >= 2 && (
+                <ActionForm action={adminAction} hidden={{ ...hidden, op: "exclude-add" }} className="inline" resetOnOk>
+                  <div style={{ flex: "1 1 140px" }}>
+                    <label htmlFor="ex-a">Persona</label>
+                    <select id="ex-a" name="a" required defaultValue="">
+                      <option value="" disabled>Elige…</option>
+                      {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
+                  </div>
+                  <div style={{ flex: "1 1 140px" }}>
+                    <label htmlFor="ex-b">No le toca a / de</label>
+                    <select id="ex-b" name="b" required defaultValue="">
+                      <option value="" disabled>Elige…</option>
+                      {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
+                  </div>
+                  <Submit className="btn gold">+ Añadir pareja</Submit>
+                </ActionForm>
+              )}
+            </section>
+
             <section className="panel center" id="sorteo">
-              <h2><span className="step">2</span>¡Hora del sorteo!</h2>
+              <h2><span className="step">3</span>¡Hora del sorteo!</h2>
               <p className="lead">
                 Participan las <b>{confirmed.length} personas confirmadas</b>. Cada una recibirá por correo a quién le regala. 🔒 Nadie más lo verá, ni tú.
               </p>
               {missing.length > 0 && confirmed.length >= 3 && (
-                <p className="note warn">⚠️ {missing.length} persona(s) aún no confirmaron y <b>no entrarán</b> si sorteas ahora.</p>
+                <p className="note warn">⚠️ {missing.length} persona(s) aún no confirmaron. Si confirman después, podrás incluirlas sin repetir el sorteo.</p>
+              )}
+              {confirmed.length >= 3 && !possible && (
+                <p className="note warn">⚠️ Con estas parejas excluidas no hay forma de sortear. Quita alguna pareja o espera a que confirme más gente.</p>
               )}
               {confirmed.length < 3 ? (
                 <p className="note">Hacen falta al menos 3 personas confirmadas.</p>
-              ) : (
+              ) : !possible ? null : (
                 <ActionForm action={adminAction} hidden={{ ...hidden, op: "draw" }}>
                   <div className="actions">
                     <SureSubmit className="btn gold huge" sure="Sí, sortear y enviar correos">🎲 Sortear</SureSubmit>
@@ -211,7 +316,7 @@ export default async function Organizer({ params, searchParams }: { params: Prom
       {!game.drawnAt && (confirmed.length >= 3 || missing.length > 0) && (
         <nav className="dock" aria-label="Acción principal">
           <span className="hint">
-            {confirmed.length}/{people.length} ✓
+            {confirmed.length}/{active.length} ✓
           </span>
           {confirmed.length >= 3 && missing.length === 0 ? (
             <a className="btn gold" href="#sorteo">🎲 Ir al sorteo</a>

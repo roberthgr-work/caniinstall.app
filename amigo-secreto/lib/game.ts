@@ -1,6 +1,7 @@
 import { randomBytes, randomInt } from "node:crypto";
+import { type Assignment, type Pair, drawAssignment, insertIntoAssignment, makeValid, pairKey, removeFromAssignment } from "./assign";
 import { getKV } from "./kv";
-import { organizerMail, resultMail, sendMail } from "./mail";
+import { changeMail, noticeMail, organizerMail, resultMail, sendMail } from "./mail";
 import { seal, unseal } from "./seal";
 
 export type Game = {
@@ -12,9 +13,12 @@ export type Game = {
   ownerEmail: string;
   createdAt: number;
   drawnAt?: number;
+  /** Parejas (ids) que no se regalan entre sí, p. ej. madre e hija. */
+  exclusions?: Pair[];
 };
 
-export type Status = "pending" | "confirmed";
+/** declined: dijo que no participa o se retiró. */
+export type Status = "pending" | "confirmed" | "declined";
 
 export type Participant = {
   id: string;
@@ -27,7 +31,13 @@ export type Participant = {
   /** id de la persona a la que regala, cifrado (ver lib/seal.ts). */
   giftToSealed?: string;
   resultSentAt?: number;
+  /** El correo pendiente es un aviso de cambio (y no el primer resultado). */
+  mailKind?: "change";
+  withdrawnAt?: number;
 };
+
+/** ¿Está dentro del sorteo ya hecho? */
+export const inDraw = (p: Participant) => Boolean(p.giftToSealed);
 
 export class UserError extends Error {}
 export class OwnerLimitError extends UserError {
@@ -38,6 +48,7 @@ export class OwnerLimitError extends UserError {
 
 export const EMAIL_RE = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']{2,}$/;
 
+const rand = (n: number) => randomInt(n);
 const token = (bytes = 18) => randomBytes(bytes).toString("base64url");
 const kGame = (id: string) => `g:${id}`;
 const kPeople = (id: string) => `g:${id}:p`;
@@ -68,6 +79,10 @@ function uniqueNames(names: string[], taken: string[] = []): string[] {
 
 function newParticipant(name: string, order: number): Participant {
   return { id: token(6), order, name, inviteToken: token(), status: "pending" };
+}
+
+async function saveGame(game: Game) {
+  await getKV().set(kGame(game.id), JSON.stringify(game));
 }
 
 async function savePeople(gameId: string, people: Participant[]) {
@@ -112,6 +127,8 @@ export type CreateInput = {
   date?: unknown;
   budget?: unknown;
   note?: unknown;
+  /** Parejas por nombre: [["Elisa", "Larisa"]]. */
+  exclusions?: unknown;
 };
 
 export async function createGame(input: CreateInput, ownerEmail: string, origin: string, notifyOwner = false) {
@@ -135,6 +152,13 @@ export async function createGame(input: CreateInput, ownerEmail: string, origin:
     createdAt: Date.now(),
   };
   const people = uniqueNames(list).map((n, i) => newParticipant(n, i));
+  const byName = (n: unknown) => people.find((p) => lower(p.name) === lower(clean(n, 40)))?.id;
+  game.exclusions = [];
+  for (const pair of Array.isArray(input.exclusions) ? input.exclusions : []) {
+    const [a, b] = Array.isArray(pair) ? pair.map(byName) : [];
+    if (!a || !b) throw new UserError(`No encuentro a esas personas para excluir: ${JSON.stringify(pair)}`);
+    if (a !== b && !game.exclusions.some(([x, y]) => pairKey(x, y) === pairKey(a, b))) game.exclusions.push([a, b]);
+  }
 
   const kv = getKV();
   await kv.set(kGame(game.id), JSON.stringify(game));
@@ -179,6 +203,33 @@ export async function removeParticipant(id: string, email: string | null, pid: s
   if (!p) return;
   await getKV().hdel(kPeople(id), pid);
   await getKV().del(kInvite(p.inviteToken));
+  const exclusions = (data.game.exclusions ?? []).filter(([a, b]) => a !== pid && b !== pid);
+  await saveGame({ ...data.game, exclusions });
+}
+
+/* ---------- parejas que no se regalan entre sí ---------- */
+
+export async function addExclusion(id: string, email: string | null, a: string, b: string) {
+  const data = await owned(id, email);
+  if (data.game.drawnAt) throw new UserError("El sorteo ya se hizo: las parejas se eligen antes.");
+  const ids = new Set(data.people.map((p) => p.id));
+  if (!ids.has(a) || !ids.has(b)) throw new UserError("Elige dos personas de la lista.");
+  if (a === b) throw new UserError("Elige dos personas distintas.");
+  const exclusions = data.game.exclusions ?? [];
+  if (exclusions.some(([x, y]) => pairKey(x, y) === pairKey(a, b))) throw new UserError("Esa pareja ya está.");
+  await saveGame({ ...data.game, exclusions: [...exclusions, [a, b]] });
+}
+
+export async function removeExclusion(id: string, email: string | null, key: string) {
+  const data = await owned(id, email);
+  if (data.game.drawnAt) throw new UserError("El sorteo ya se hizo.");
+  await saveGame({ ...data.game, exclusions: (data.game.exclusions ?? []).filter(([a, b]) => pairKey(a, b) !== key) });
+}
+
+/** ¿Se puede sortear con estas personas y parejas? (para avisar antes de pulsar). */
+export function drawIsPossible(game: Game, people: Participant[]) {
+  const ids = people.filter((p) => p.status === "confirmed" && p.email).map((p) => p.id);
+  return ids.length < 3 || drawAssignment(ids, makeValid(game.exclusions)) !== null;
 }
 
 /** Deja libre una plaza confirmada (p. ej. si la confirmó quien no era). No revela nada. */
@@ -204,11 +255,11 @@ export async function resolveInvite(t: string) {
  * Google o con el enlace mágico demuestra que ese correo es suyo.
  * Un mismo correo puede confirmar a varias personas (p. ej. madre e hijo).
  */
-export async function confirmInvite(inviteToken: string, sessionEmail: string) {
+export async function confirmInvite(inviteToken: string, sessionEmail: string, origin: string) {
   const r = await resolveInvite(inviteToken);
   if (!r) throw new UserError("Esta invitación ya no es válida.");
-  if (r.game.drawnAt) throw new UserError("El sorteo ya se hizo.");
   const email = lower(sessionEmail);
+  if (r.p.status === "confirmed" && r.p.email === email) return; // ya estaba
   if (r.p.status === "confirmed" && r.p.email && r.p.email !== email) {
     throw new UserError("Esta plaza ya está confirmada por otra persona.");
   }
@@ -217,7 +268,16 @@ export async function confirmInvite(inviteToken: string, sessionEmail: string) {
   if (email === lower(r.game.ownerEmail) && r.people.some((x) => x.id !== r.p.id && x.email === email)) {
     throw new OwnerLimitError();
   }
-  await savePeople(r.game.id, [{ ...r.p, email, status: "confirmed", confirmedAt: Date.now() }]);
+  await savePeople(r.game.id, [{ ...r.p, email, status: "confirmed", confirmedAt: Date.now(), withdrawnAt: undefined }]);
+  if (r.game.drawnAt) {
+    // Confirma tarde: queda fuera hasta que quien organiza le incluya (solo cambia una persona).
+    await sendMail(
+      noticeMail(r.game, r.game.ownerEmail, `${r.p.name} se quiere unir al amigo secreto`, [
+        `${r.p.name} confirmó después del sorteo.`,
+        "Si quieres incluirle, entra a tu panel y pulsa «Incluir en el sorteo». Solo cambiará el amigo secreto de una persona, que recibirá un correo.",
+      ], `${origin}/o/${r.game.id}`)
+    ).catch((e) => console.error(e));
+  }
 }
 
 /** Dejar la plaza libre para confirmar con otro correo. */
@@ -241,16 +301,23 @@ export async function revealFor(inviteToken: string, sessionEmail: string | null
 
 const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
 
-async function sendResults(game: Game, people: Participant[]) {
+function loadAssignment(game: Game, people: Participant[]): Assignment {
+  return new Map(people.filter(inDraw).map((p) => [p.id, unseal(p.giftToSealed!, sealContext(game.id, p.id))]));
+}
+
+/** Manda su correo a quien aún no lo tenga. `only` limita a quién se le envía; los nombres se buscan entre todos. */
+async function sendResults(game: Game, people: Participant[], only?: Participant[]) {
   const byId = new Map(people.map((p) => [p.id, p]));
   let failed = 0;
-  for (const p of people) {
-    if (!p.giftToSealed || p.resultSentAt || !p.email) continue;
+  for (const p of only ?? people) {
+    if (!p.giftToSealed || p.resultSentAt || !p.email || p.status !== "confirmed") continue;
     const friend = byId.get(unseal(p.giftToSealed, sealContext(game.id, p.id)));
     if (!friend) continue;
     try {
-      await sendMail(resultMail(game, p.name, p.email, friend.name));
+      const mail = p.mailKind === "change" ? changeMail(game, p.name, p.email, friend.name) : resultMail(game, p.name, p.email, friend.name);
+      await sendMail(mail);
       p.resultSentAt = Date.now();
+      p.mailKind = undefined;
       await savePeople(game.id, [p]);
     } catch (e) {
       console.error(e);
@@ -261,22 +328,38 @@ async function sendResults(game: Game, people: Participant[]) {
   return failed;
 }
 
-/** Sorteo: baraja a los confirmados y cada uno regala al siguiente (nadie se toca a sí mismo). */
+/** Guarda un reparto nuevo para quienes cambian y les manda su correo. */
+async function applyChanges(game: Game, people: Participant[], map: Assignment, changed: string[], kind: "change" | "new") {
+  const touched: Participant[] = [];
+  for (const pid of changed) {
+    const p = people.find((x) => x.id === pid);
+    const to = map.get(pid);
+    if (!p || !to) continue;
+    // Quien ya tenía resultado recibe un aviso de cambio; quien entra nuevo, su resultado.
+    const hadResult = inDraw(p);
+    p.giftToSealed = seal(to, sealContext(game.id, pid));
+    p.resultSentAt = undefined;
+    p.mailKind = kind === "change" || hadResult ? "change" : undefined;
+    touched.push(p);
+  }
+  await savePeople(game.id, touched);
+  return sendResults(game, people, touched);
+}
+
+/** Sorteo: respeta las parejas excluidas y, si puede, forma un único círculo. */
 export async function drawGame(id: string, email: string | null) {
   const data = await owned(id, email);
   if (data.game.drawnAt) throw new UserError("El sorteo ya se hizo.");
   const players = data.people.filter((p) => p.status === "confirmed" && p.email);
   if (players.length < 3) throw new UserError("Hacen falta al menos 3 personas confirmadas.");
 
-  for (let i = players.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1);
-    [players[i], players[j]] = [players[j], players[i]];
-  }
-  players.forEach((p, i) => (p.giftToSealed = seal(players[(i + 1) % players.length].id, sealContext(id, p.id))));
+  const map = drawAssignment(players.map((p) => p.id), makeValid(data.game.exclusions), rand);
+  if (!map) throw new UserError("Con las parejas que no se pueden tocar no hay forma de hacer el sorteo. Quita alguna pareja o espera a que confirme más gente.");
+  for (const p of players) p.giftToSealed = seal(map.get(p.id)!, sealContext(id, p.id));
 
   const game = { ...data.game, drawnAt: Date.now() };
   await savePeople(id, players);
-  await getKV().set(kGame(id), JSON.stringify(game));
+  await saveGame(game);
   return sendResults(game, data.people);
 }
 
@@ -284,4 +367,74 @@ export async function resendMissing(id: string, email: string | null) {
   const data = await owned(id, email);
   if (!data.game.drawnAt) throw new UserError("Todavía no se hizo el sorteo.");
   return sendResults(data.game, data.people);
+}
+
+export type WithdrawResult = { reassigned: number; redraw: boolean };
+
+/**
+ * Alguien deja el juego. Antes del sorteo solo se marca. Después, se reasigna
+ * lo mínimo (normalmente 1 persona) y solo los afectados reciben un correo.
+ * Nadie, tampoco el organizador, ve quién le regalaba a quién.
+ */
+async function withdrawCore(data: { game: Game; people: Participant[] }, p: Participant): Promise<WithdrawResult> {
+  const { game, people } = data;
+  if (p.status === "declined") return { reassigned: 0, redraw: false };
+  let result: WithdrawResult = { reassigned: 0, redraw: false };
+  if (game.drawnAt && inDraw(p)) {
+    const change = removeFromAssignment(loadAssignment(game, people), p.id, makeValid(game.exclusions), rand);
+    if (!change) {
+      throw new UserError("Si sale esta persona quedan muy pocas para el sorteo (o las parejas excluidas lo impiden). Habla con el grupo antes.");
+    }
+    p.giftToSealed = undefined;
+    p.status = "declined";
+    p.withdrawnAt = Date.now();
+    await savePeople(game.id, [p]);
+    await applyChanges(game, people, change.map, change.changed, "change");
+    result = { reassigned: change.changed.length, redraw: change.redraw };
+  } else {
+    p.status = "declined";
+    p.withdrawnAt = Date.now();
+    await savePeople(game.id, [p]);
+  }
+  return result;
+}
+
+/** El propio participante deja el juego desde su invitación. */
+export async function withdrawSelf(inviteToken: string, sessionEmail: string, origin: string) {
+  const r = await resolveInvite(inviteToken);
+  if (!r) throw new UserError("Esta invitación ya no es válida.");
+  if (r.p.email !== lower(sessionEmail)) throw new UserError("Solo puede retirarse quien confirmó esta plaza.");
+  const res = await withdrawCore(r, r.p);
+  await sendMail(
+    noticeMail(r.game, r.game.ownerEmail, `${r.p.name} ya no participa`, [
+      `${r.p.name} dejó el amigo secreto «${r.game.title}».`,
+      res.redraw
+        ? "No había otra forma de cumplir las reglas, así que se volvió a sortear entre los que quedan y todos recibieron un correo nuevo."
+        : res.reassigned
+          ? `Ya reasignamos automáticamente a ${res.reassigned === 1 ? "la persona afectada" : `las ${res.reassigned} personas afectadas`}, que recibieron un correo. Nadie más tiene que hacer nada.`
+          : "Todavía no se había sorteado: no hay que hacer nada más.",
+    ], `${origin}/o/${r.game.id}`)
+  ).catch((e) => console.error(e));
+  return res;
+}
+
+/** El organizador saca a alguien (p. ej. avisó por teléfono de que no puede). */
+export async function withdrawByOrganizer(id: string, email: string | null, pid: string) {
+  const data = await owned(id, email);
+  const p = data.people.find((x) => x.id === pid);
+  if (!p) throw new UserError("Esa persona ya no está en la lista.");
+  return withdrawCore(data, p);
+}
+
+/** Incluir a alguien que confirmó después del sorteo: se mete en el círculo y solo cambia una persona. */
+export async function includeLate(id: string, email: string | null, pid: string) {
+  const data = await owned(id, email);
+  if (!data.game.drawnAt) throw new UserError("Todavía no se hizo el sorteo.");
+  const p = data.people.find((x) => x.id === pid);
+  if (!p || p.status !== "confirmed" || !p.email) throw new UserError("Esa persona aún no ha confirmado.");
+  if (inDraw(p)) return { reassigned: 0 };
+  const change = insertIntoAssignment(loadAssignment(data.game, data.people), p.id, makeValid(data.game.exclusions), rand);
+  if (!change) throw new UserError("Con las parejas excluidas no hay un hueco válido para esta persona.");
+  const failed = await applyChanges(data.game, data.people, change.map, change.changed, "new");
+  return { reassigned: change.changed.length - 1, failed };
 }

@@ -19,6 +19,8 @@ const sesion = {
   ],
   date: process.env.FECHA ?? "",        // AAAA-MM-DD, opcional
   budget: process.env.PRESUPUESTO ?? "", // ej. "20 €", opcional
+  // Madre e hija: no se tocan entre sí (en ningún sentido).
+  exclusions: [["Elisa", "Larisa"]],
   organizerEmail: process.env.ORGANIZADOR_EMAIL,
 };
 
