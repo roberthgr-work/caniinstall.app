@@ -3,23 +3,31 @@ import type { Metadata } from "next";
 import { currentEmail } from "@/auth";
 import { Gift } from "@/components/Gift";
 import { SignIn } from "@/components/SignIn";
-import { Submit } from "@/components/client";
-import { resolveInvite } from "@/lib/game";
+import { Reveal, Submit } from "@/components/client";
+import { resolveInvite, revealFor } from "@/lib/game";
 import { formatDate } from "@/lib/format";
 import { maskEmail } from "@/lib/origin";
-import { changeAccountAction, confirmAction } from "@/app/actions";
+import { changeAccountAction, confirmAction, signOutAction } from "@/app/actions";
 
 export const metadata: Metadata = { title: "Te invitan al amigo secreto", referrer: "no-referrer" };
 
-export default async function Invite({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ ok?: string }> }) {
+export default async function Invite({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ ok?: string; e?: string }> }) {
   const { token } = await params;
-  const { ok } = await searchParams;
+  const { ok, e } = await searchParams;
   const r = await resolveInvite(token);
   if (!r) notFound();
   const { game, p } = r;
   const email = await currentEmail();
   const info = [game.date && `📅 ${formatDate(game.date)}`, game.budget && `💶 ${game.budget}`].filter(Boolean);
   const mine = Boolean(email && p.email === email);
+  // Solo se calcula (y solo llega al navegador) si quien mira es quien confirmó.
+  const friend = game.drawnAt && mine ? await revealFor(token, email) : null;
+  const ERR: Record<string, string> = {
+    organizador: "Como organizador solo puedes confirmar tu propia plaza. Así nadie puede conocer el resultado de otra persona.",
+    ocupada: "Esta plaza ya la confirmó otra persona. Si no fuiste tú, avisa a quien organiza para que la libere.",
+    error: "Algo salió mal. Inténtalo de nuevo.",
+  };
+  const errorNote = e && ERR[e] ? <p className="note warn">{ERR[e]}</p> : null;
 
   const changeAccount = (label: string) => (
     <form action={changeAccountAction}>
@@ -30,18 +38,61 @@ export default async function Invite({ params, searchParams }: { params: Promise
 
   let body: React.ReactNode;
   if (game.drawnAt) {
-    body =
-      p.status === "confirmed" ? (
-        <section className="panel center">
-          <h2>¡El sorteo ya se hizo!</h2>
-          <p className="lead">Mandamos el nombre de tu amigo secreto a <b>{maskEmail(p.email)}</b>. Si no lo ves, mira en Spam o Promociones.</p>
-        </section>
-      ) : (
+    if (p.status !== "confirmed") {
+      body = (
         <section className="panel center">
           <h2>El sorteo ya se hizo</h2>
           <p className="lead">Esta vez no llegaste a confirmar. Habla con quien organiza.</p>
         </section>
       );
+    } else if (friend) {
+      body = (
+        <section className="panel center">
+          <h2>¡Ya se hizo el sorteo! 🎄</h2>
+          <p className="lead">Solo tú puedes ver esto. ¡No se lo digas a nadie! 🤫</p>
+          <Reveal name={friend} />
+          {(game.date || game.budget) && (
+            <p className="note" style={{ marginTop: 18 }}>{info.join(" · ")}</p>
+          )}
+        </section>
+      );
+    } else if (email) {
+      body = (
+        <section className="panel center">
+          <h2>Esta invitación es de otra persona</h2>
+          <p className="lead">
+            Entraste como <b>{email}</b>, pero {p.name} confirmó con otro correo ({maskEmail(p.email)}). Solo esa cuenta puede ver su resultado.
+          </p>
+          <form action={signOutAction}>
+            <input type="hidden" name="next" value={`/i/${token}`} />
+            <Submit className="btn alt">Entrar con otra cuenta</Submit>
+          </form>
+        </section>
+      );
+    } else {
+      body = (
+        <section className="panel">
+          <h2>¡Ya se hizo el sorteo! 🎄</h2>
+          <p className="lead">
+            Te lo mandamos a <b>{maskEmail(p.email)}</b>. También puedes verlo aquí entrando con ese mismo correo:
+          </p>
+          <SignIn next={`/i/${token}`} emailLabel="Enviarme el enlace para entrar" />
+        </section>
+      );
+    }
+  } else if (p.status === "confirmed" && email && !mine) {
+    body = (
+      <section className="panel center">
+        <h2>Esta plaza ya está confirmada</h2>
+        <p className="lead">
+          {p.name} confirmó con otro correo ({maskEmail(p.email)}). Si no fue {p.name}, avisa a quien organiza para que libere la plaza.
+        </p>
+        <form action={signOutAction}>
+          <input type="hidden" name="next" value={`/i/${token}`} />
+          <Submit className="btn alt">Entrar con otra cuenta</Submit>
+        </form>
+      </section>
+    );
   } else if (p.status === "confirmed") {
     body = (
       <section className="panel center">
@@ -96,6 +147,7 @@ export default async function Invite({ params, searchParams }: { params: Promise
         </div>
       </header>
       <main>
+        {errorNote}
         {body}
         <p className="center" style={{ color: "var(--mute)", fontSize: 15, margin: 0 }}>
           ¿No eres {p.name}? Este enlace es personal: pide el tuyo a quien organiza.

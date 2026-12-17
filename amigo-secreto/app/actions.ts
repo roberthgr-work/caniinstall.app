@@ -5,15 +5,16 @@ import { revalidatePath } from "next/cache";
 import { currentEmail, googleEnabled, safePath, signIn, signOut } from "@/auth";
 import {
   EMAIL_RE,
+  OwnerLimitError,
   UserError,
   addParticipant,
   canOrganize,
   confirmInvite,
   createGame,
   drawGame,
+  releaseSlot,
   removeParticipant,
   resendMissing,
-  setManualEmail,
   unconfirmInvite,
   updateDetails,
 } from "@/lib/game";
@@ -59,12 +60,14 @@ export async function confirmAction(fd: FormData) {
   const t = s(fd, "token");
   const email = await currentEmail();
   if (!email) redirect(`/entrar?next=${encodeURIComponent(`/i/${t}/confirmar`)}`);
+  let err = "";
   try {
     await confirmInvite(t, email);
   } catch (e) {
-    console.error(e);
-    redirect(`/i/${t}`);
+    err = e instanceof OwnerLimitError ? "organizador" : e instanceof UserError ? "ocupada" : "error";
+    if (!(e instanceof UserError)) console.error(e);
   }
+  if (err) redirect(`/i/${t}?e=${err}`);
   redirect(`/i/${t}?ok=1`);
 }
 
@@ -113,9 +116,9 @@ export async function adminAction(_: FormState, fd: FormData): Promise<FormState
         await removeParticipant(id, email, s(fd, "pid"));
         ok = "Quitado de la lista.";
         break;
-      case "manual":
-        await setManualEmail(id, email, s(fd, "pid"), s(fd, "email"));
-        ok = "Marcado como confirmado.";
+      case "release":
+        await releaseSlot(id, email, s(fd, "pid"));
+        ok = "Plaza liberada. Vuelve a mandarle su enlace.";
         break;
       case "draw": {
         const failed = await drawGame(id, email);

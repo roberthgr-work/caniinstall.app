@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { currentEmail } from "@/auth";
-import { confirmInvite } from "@/lib/game";
+import { OwnerLimitError, UserError, confirmInvite } from "@/lib/game";
 
 /** Destino tras entrar desde una invitación: confirma con el correo de la sesión. */
 export async function GET(req: Request, { params }: { params: Promise<{ token: string }> }) {
@@ -11,7 +11,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
   try {
     await confirmInvite(token, email);
     return back("?ok=1");
-  } catch {
-    return back();
+  } catch (e) {
+    return back(e instanceof OwnerLimitError ? "?e=organizador" : e instanceof UserError ? "?e=ocupada" : "?e=error");
   }
 }

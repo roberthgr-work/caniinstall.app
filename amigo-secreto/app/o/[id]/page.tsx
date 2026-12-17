@@ -72,7 +72,7 @@ export default async function Organizer({ params, searchParams }: { params: Prom
             <Gift mark="✓" className="giftbig" />
             <h2>¡Sorteo hecho!</h2>
             <p className="lead">
-              Cada persona confirmada recibió por correo el nombre de su amigo secreto. El resultado es secreto: no aparece aquí.
+              Cada persona recibió por correo el nombre de su amigo secreto y puede verlo en su invitación entrando con su cuenta. 🔒 Nadie más puede verlo, tampoco tú.
             </p>
             <ul className="people" style={{ textAlign: "left" }}>
               {confirmed.map((p, i) => (
@@ -120,7 +120,7 @@ export default async function Organizer({ params, searchParams }: { params: Prom
                         <b>{p.name}</b>
                         <span className={`tag t-${p.status}`}>{LABEL[p.status]}</span>
                       </span>
-                      {p.email && <span className="mail">{p.email}{p.manual ? " · confirmado a mano" : ""}</span>}
+                      {p.email && <span className="mail">{p.email}</span>}
                       {p.status !== "confirmed" && (
                         <span className="tools">
                           <CopyButton text={msgFor(p.name, p.inviteToken)} label="Copiar invitación" />
@@ -131,10 +131,14 @@ export default async function Organizer({ params, searchParams }: { params: Prom
                       )}
                       <details>
                         <summary>Más opciones</summary>
-                        {p.status !== "confirmed" && (
-                          <ActionForm action={adminAction} hidden={{ ...hidden, op: "manual", pid: p.id }} className="inline">
-                            <input name="email" type="email" required placeholder="Su correo, si te lo dio en persona" aria-label={`Correo de ${p.name}`} />
-                            <Submit className="btn alt sm">Confirmar a mano</Submit>
+                        {p.status === "confirmed" && (
+                          <ActionForm action={adminAction} hidden={{ ...hidden, op: "release", pid: p.id }}>
+                            <p style={{ margin: "4px 0 0", fontSize: 15, color: "var(--mute)" }}>
+                              ¿No fue {p.name} quien confirmó? Libera la plaza y vuelve a mandarle su enlace.
+                            </p>
+                            <div className="actions" style={{ marginTop: 8 }}>
+                              <SureSubmit className="btn alt sm" sure="Sí, liberar plaza">Liberar plaza</SureSubmit>
+                            </div>
                           </ActionForm>
                         )}
                         <ActionForm action={adminAction} hidden={{ ...hidden, op: "remove", pid: p.id }}>
@@ -159,7 +163,7 @@ export default async function Organizer({ params, searchParams }: { params: Prom
             <section className="panel center">
               <h2><span className="step">2</span>¡Hora del sorteo!</h2>
               <p className="lead">
-                Participan las <b>{confirmed.length} personas confirmadas</b>. Cada una recibirá por correo a quién le regala. Nadie más lo verá, ni tú.
+                Participan las <b>{confirmed.length} personas confirmadas</b>. Cada una recibirá por correo a quién le regala. 🔒 Nadie más lo verá, ni tú.
               </p>
               {missing.length > 0 && confirmed.length >= 3 && (
                 <p className="note warn">⚠️ {missing.length} persona(s) aún no confirmaron y <b>no entrarán</b> si sorteas ahora.</p>

@@ -1,6 +1,7 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { getKV } from "./kv";
 import { organizerMail, resultMail, sendMail } from "./mail";
+import { seal, unseal } from "./seal";
 
 export type Game = {
   id: string;
@@ -23,12 +24,17 @@ export type Participant = {
   status: Status;
   email?: string;
   confirmedAt?: number;
-  manual?: boolean;
-  giftTo?: string;
+  /** id de la persona a la que regala, cifrado (ver lib/seal.ts). */
+  giftToSealed?: string;
   resultSentAt?: number;
 };
 
 export class UserError extends Error {}
+export class OwnerLimitError extends UserError {
+  constructor() {
+    super("Como organizador solo puedes confirmar tu propia plaza. Así nadie puede conocer el resultado de otra persona.");
+  }
+}
 
 export const EMAIL_RE = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']{2,}$/;
 
@@ -175,15 +181,13 @@ export async function removeParticipant(id: string, email: string | null, pid: s
   await getKV().del(kInvite(p.inviteToken));
 }
 
-/** El organizador confirma a mano (alguien que le dio su correo en persona). */
-export async function setManualEmail(id: string, email: string | null, pid: string, participantEmail: unknown) {
+/** Deja libre una plaza confirmada (p. ej. si la confirmó quien no era). No revela nada. */
+export async function releaseSlot(id: string, email: string | null, pid: string) {
   const data = await owned(id, email);
   if (data.game.drawnAt) throw new UserError("El sorteo ya se hizo.");
   const p = data.people.find((x) => x.id === pid);
   if (!p) throw new UserError("Esa persona ya no está en la lista.");
-  const e = lower(clean(participantEmail, 120));
-  if (!EMAIL_RE.test(e)) throw new UserError("Ese correo no parece válido.");
-  await savePeople(id, [{ ...p, email: e, status: "confirmed", confirmedAt: Date.now(), manual: true }]);
+  await savePeople(id, [{ ...p, email: undefined, status: "pending", confirmedAt: undefined }]);
 }
 
 export async function resolveInvite(t: string) {
@@ -204,7 +208,16 @@ export async function confirmInvite(inviteToken: string, sessionEmail: string) {
   const r = await resolveInvite(inviteToken);
   if (!r) throw new UserError("Esta invitación ya no es válida.");
   if (r.game.drawnAt) throw new UserError("El sorteo ya se hizo.");
-  await savePeople(r.game.id, [{ ...r.p, email: lower(sessionEmail), status: "confirmed", confirmedAt: Date.now(), manual: false }]);
+  const email = lower(sessionEmail);
+  if (r.p.status === "confirmed" && r.p.email && r.p.email !== email) {
+    throw new UserError("Esta plaza ya está confirmada por otra persona.");
+  }
+  // El organizador tiene todos los enlaces: solo puede ocupar una plaza,
+  // para que no pueda recibir el resultado de nadie más.
+  if (email === lower(r.game.ownerEmail) && r.people.some((x) => x.id !== r.p.id && x.email === email)) {
+    throw new OwnerLimitError();
+  }
+  await savePeople(r.game.id, [{ ...r.p, email, status: "confirmed", confirmedAt: Date.now() }]);
 }
 
 /** Dejar la plaza libre para confirmar con otro correo. */
@@ -215,14 +228,25 @@ export async function unconfirmInvite(inviteToken: string, sessionEmail: string)
   await savePeople(r.game.id, [{ ...r.p, email: undefined, status: "pending", confirmedAt: undefined }]);
 }
 
+const sealContext = (gameId: string, pid: string) => `${gameId}:${pid}`;
+
+/** A quién le regala esta persona, solo si quien pregunta es ella (sesión con su correo). */
+export async function revealFor(inviteToken: string, sessionEmail: string | null): Promise<string | null> {
+  if (!sessionEmail) return null;
+  const r = await resolveInvite(inviteToken);
+  if (!r || !r.game.drawnAt || !r.p.giftToSealed || r.p.email !== lower(sessionEmail)) return null;
+  const friendId = unseal(r.p.giftToSealed, sealContext(r.game.id, r.p.id));
+  return r.people.find((x) => x.id === friendId)?.name ?? null;
+}
+
 const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
 
 async function sendResults(game: Game, people: Participant[]) {
   const byId = new Map(people.map((p) => [p.id, p]));
   let failed = 0;
   for (const p of people) {
-    if (!p.giftTo || p.resultSentAt || !p.email) continue;
-    const friend = byId.get(p.giftTo);
+    if (!p.giftToSealed || p.resultSentAt || !p.email) continue;
+    const friend = byId.get(unseal(p.giftToSealed, sealContext(game.id, p.id)));
     if (!friend) continue;
     try {
       await sendMail(resultMail(game, p.name, p.email, friend.name));
@@ -248,7 +272,7 @@ export async function drawGame(id: string, email: string | null) {
     const j = randomInt(i + 1);
     [players[i], players[j]] = [players[j], players[i]];
   }
-  players.forEach((p, i) => (p.giftTo = players[(i + 1) % players.length].id));
+  players.forEach((p, i) => (p.giftToSealed = seal(players[(i + 1) % players.length].id, sealContext(id, p.id))));
 
   const game = { ...data.game, drawnAt: Date.now() };
   await savePeople(id, players);

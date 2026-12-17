@@ -5,9 +5,19 @@ App de Next.js con Auth.js (NextAuth v5) para organizar un amigo secreto.
 1. El organizador **entra** (Google o enlace por correo) y crea el grupo con los nombres.
 2. Cada participante recibe **su propio enlace de invitación** (por WhatsApp, SMS…).
 3. Al abrirlo, **confirma entrando con Google o con el enlace que le llega a su correo**. Así queda comprobado que el correo es suyo.
-4. Tras el sorteo, cada uno recibe **por correo** el nombre de su amigo secreto. El resultado no aparece en ninguna pantalla.
+4. Tras el sorteo, cada uno recibe **por correo** el nombre de su amigo secreto. También puede verlo en su invitación, pero **solo entrando con el correo con el que confirmó**.
 
 Los niños pueden usar el correo de su madre, padre o tutor: un mismo correo puede confirmar a varias personas.
+
+## Privacidad: solo cada persona sabe a quién le tocó
+
+- El resultado se manda solo al correo de cada persona, y en la web solo lo ve quien entra con ese mismo correo. El navegador de cualquier otra persona nunca recibe el nombre.
+- El panel del organizador no muestra las parejas en ningún momento.
+- **El organizador solo puede confirmar una plaza** (la suya). Como tiene todos los enlaces, así no puede confirmar a nombre de otros para recibir su resultado.
+- No existe la confirmación manual: cada persona confirma ella misma.
+- Si alguien confirma una plaza que no es suya, quien debía ocuparla lo ve al abrir su enlace. El organizador puede **liberar la plaza** sin ver nada.
+- En la base de datos, las parejas se guardan **cifradas** (AES-256-GCM con `RESULTS_SECRET` o `AUTH_SECRET`). Ver la base de datos no basta para saberlas; haría falta además la clave del servidor.
+- Límite: un correo compartido (por ejemplo, el de una madre para su hijo) recibe los resultados de todas las personas que confirmó.
 
 ## Desplegar en Vercel
 
@@ -25,6 +35,7 @@ Los niños pueden usar el correo de su madre, padre o tutor: un mismo correo pue
    - `APP_URL` — URL pública de la app.
    - `ORGANIZER_EMAILS` — lista de correos que pueden crear grupos. Vacía = cualquiera que entre.
    - `CREATE_SECRET` — activa la API que usa el script de la primera sesión.
+   - `RESULTS_SECRET` — clave para cifrar el sorteo. Si no la pones, se usa `AUTH_SECRET`. No la cambies después de sortear: los resultados ya no se podrían leer.
 7. *Deploy*.
 
 ## Crear la primera sesión

@@ -97,3 +97,21 @@ export function CopyButton({ text, label = "Copiar enlace", className = "btn alt
     </button>
   );
 }
+
+/** Revela el nombre solo al tocar, para que no lo vea quien esté mirando la pantalla. */
+export function Reveal({ name }: { name: string }) {
+  const [shown, setShown] = useState(false);
+  return shown ? (
+    <div className="reveal" role="status">
+      <p>Le regalas a…</p>
+      <strong>{name}</strong>
+      <button type="button" className="btn alt sm" onClick={() => setShown(false)}>
+        🙈 Ocultar
+      </button>
+    </div>
+  ) : (
+    <button type="button" className="btn gold huge block" onClick={() => setShown(true)}>
+      🎁 Ver a quién le regalo
+    </button>
+  );
+}
