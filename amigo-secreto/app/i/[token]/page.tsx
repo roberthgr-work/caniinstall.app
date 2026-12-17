@@ -1,14 +1,15 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import { currentEmail } from "@/auth";
 import { Gift } from "@/components/Gift";
-import { ActionForm, Submit } from "@/components/client";
+import { SignIn } from "@/components/SignIn";
+import { Submit } from "@/components/client";
 import { resolveInvite } from "@/lib/game";
 import { formatDate } from "@/lib/format";
 import { maskEmail } from "@/lib/origin";
-import { inviteAction } from "@/app/actions";
+import { changeAccountAction, confirmAction } from "@/app/actions";
 
-export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Te invitan al amigo secreto" };
+export const metadata: Metadata = { title: "Te invitan al amigo secreto", referrer: "no-referrer" };
 
 export default async function Invite({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ ok?: string }> }) {
   const { token } = await params;
@@ -16,16 +17,15 @@ export default async function Invite({ params, searchParams }: { params: Promise
   const r = await resolveInvite(token);
   if (!r) notFound();
   const { game, p } = r;
+  const email = await currentEmail();
   const info = [game.date && `📅 ${formatDate(game.date)}`, game.budget && `💶 ${game.budget}`].filter(Boolean);
+  const mine = Boolean(email && p.email === email);
 
-  const emailForm = (label: string) => (
-    <ActionForm action={inviteAction} hidden={{ token }}>
-      <label htmlFor="email">Tu correo electrónico</label>
-      <input id="email" name="email" type="email" required autoComplete="email" inputMode="email" placeholder="nombre@correo.com" />
-      <div className="actions">
-        <Submit className="btn block" pending="Enviando…">{label}</Submit>
-      </div>
-    </ActionForm>
+  const changeAccount = (label: string) => (
+    <form action={changeAccountAction}>
+      <input type="hidden" name="token" value={token} />
+      <Submit className="btn alt sm">{label}</Submit>
+    </form>
   );
 
   let body: React.ReactNode;
@@ -34,7 +34,7 @@ export default async function Invite({ params, searchParams }: { params: Promise
       p.status === "confirmed" ? (
         <section className="panel center">
           <h2>¡El sorteo ya se hizo!</h2>
-          <p className="lead">Te mandamos el nombre de tu amigo secreto a <b>{maskEmail(p.email)}</b>. Si no lo ves, mira en Spam o Promociones.</p>
+          <p className="lead">Mandamos el nombre de tu amigo secreto a <b>{maskEmail(p.email)}</b>. Si no lo ves, mira en Spam o Promociones.</p>
         </section>
       ) : (
         <section className="panel center">
@@ -48,31 +48,34 @@ export default async function Invite({ params, searchParams }: { params: Promise
         <Gift mark="✓" className="giftbig" />
         <h2>{ok ? "¡Confirmado!" : "Ya estás dentro"} ✅</h2>
         <p className="lead">
-          Cuando se haga el sorteo te llegará a <b>{maskEmail(p.email)}</b> el nombre de la persona a la que le regalas. ¡No se lo digas a nadie! 🤫
+          El día del sorteo te llegará a <b>{mine ? p.email : maskEmail(p.email)}</b> el nombre de la persona a la que le regalas. ¡No se lo digas a nadie! 🤫
         </p>
-        <details style={{ textAlign: "left" }}>
-          <summary>¿Quieres usar otro correo?</summary>
-          {emailForm("Cambiar mi correo")}
-        </details>
+        {mine && <div className="actions">{changeAccount("Usar otro correo")}</div>}
       </section>
     );
-  } else if (p.status === "awaiting" && p.pendingEmail) {
+  } else if (email) {
     body = (
-      <section className="panel">
-        <h2><span className="step">2</span>Revisa tu correo</h2>
+      <section className="panel center">
+        <h2>¿Confirmas, {p.name}?</h2>
         <p className="lead">
-          Te enviamos un correo a <b>{p.pendingEmail}</b>. Ábrelo y pulsa el botón <b>«✅ Sí, participo»</b>.
+          Usaremos <b>{email}</b> para mandarte el nombre de tu amigo secreto.
         </p>
-        <div className="note">¿No llega? Espera un minuto y mira en <b>Spam</b> o <b>Promociones</b>. Si el correo estaba mal, escríbelo otra vez:</div>
-        {emailForm("Enviar de nuevo")}
+        <form action={confirmAction}>
+          <input type="hidden" name="token" value={token} />
+          <Submit className="btn huge block" pending="Confirmando…">✅ Sí, participo</Submit>
+        </form>
+        <div className="actions">{changeAccount("No, usar otro correo")}</div>
       </section>
     );
   } else {
     body = (
       <section className="panel">
         <h2><span className="step">1</span>¿Participas?</h2>
-        <p className="lead">Escribe tu correo. Te mandaremos un email para confirmar y, el día del sorteo, el nombre de tu amigo secreto.</p>
-        {emailForm("Quiero participar")}
+        <p className="lead">Confirma con tu correo. Ahí te llegará, el día del sorteo, el nombre de tu amigo secreto.</p>
+        <SignIn next={`/i/${token}/confirmar`} emailLabel="Confirmar con mi correo" />
+        <p className="note" style={{ marginTop: 18 }}>
+          👨‍👩‍👧 ¿Es para un niño o niña? Usa el correo de su madre, padre o tutor.
+        </p>
       </section>
     );
   }
@@ -83,7 +86,10 @@ export default async function Invite({ params, searchParams }: { params: Promise
         <div className="hero small">
           <div>
             <h1>¡Hola, {p.name}! 👋</h1>
-            <p>Te invitan al amigo secreto <b>«{game.title}»</b>{info.length ? <><br />{info.join(" · ")}</> : null}</p>
+            <p>
+              Te invitan al amigo secreto <b>«{game.title}»</b>
+              {info.length ? <><br />{info.join(" · ")}</> : null}
+            </p>
             {game.note && <p>{game.note}</p>}
           </div>
           <Gift />

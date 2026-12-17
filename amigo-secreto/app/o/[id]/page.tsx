@@ -1,25 +1,27 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { currentEmail } from "@/auth";
 import type { Metadata } from "next";
 import { Avatar, Gift } from "@/components/Gift";
 import { ActionForm, CopyButton, Submit, SureSubmit } from "@/components/client";
-import { loadAdmin, type Status } from "@/lib/game";
+import { loadOwned, type Status } from "@/lib/game";
 import { formatDate, inviteMessage } from "@/lib/format";
 import { getOrigin } from "@/lib/origin";
 import { adminAction } from "@/app/actions";
 
-export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Panel del amigo secreto", referrer: "no-referrer" };
 
-const LABEL: Record<Status, string> = { pending: "Sin respuesta", awaiting: "Falta abrir el correo", confirmed: "Confirmado" };
+const LABEL: Record<Status, string> = { pending: "Sin confirmar", confirmed: "Confirmado" };
 
-export default async function Organizer({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ k?: string; nuevo?: string }> }) {
+export default async function Organizer({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ nuevo?: string }> }) {
   const { id } = await params;
-  const { k, nuevo } = await searchParams;
-  const data = await loadAdmin(id, k);
-  if (!data || !k) notFound();
+  const { nuevo } = await searchParams;
+  const email = await currentEmail();
+  if (!email) redirect(`/entrar?next=${encodeURIComponent(`/o/${id}`)}`);
+  const data = await loadOwned(id, email);
+  if (!data) notFound();
   const { game, people } = data;
   const origin = await getOrigin();
-  const hidden = { id, k };
+  const hidden = { id };
   const link = (t: string) => `${origin}/i/${t}`;
   const msgFor = (name: string, t: string) => inviteMessage({ title: game.title, date: game.date, budget: game.budget, name, url: link(t) });
 
@@ -50,9 +52,8 @@ export default async function Organizer({ params, searchParams }: { params: Prom
       </header>
       <main>
         {nuevo && (
-          <div className="note warn">
-            <b>Guarda este enlace</b> (por ejemplo, en favoritos): es tu panel. No lo compartas, porque quien lo tenga puede hacer el sorteo.{" "}
-            <CopyButton text={`${origin}/o/${id}?k=${k}`} label="Copiar enlace del panel" />
+          <div className="note">
+            ✅ <b>¡Grupo creado!</b> Este es tu panel. Lo encontrarás siempre en <b>Mis grupos</b> al entrar con <b>{email}</b>.
           </div>
         )}
 
@@ -100,7 +101,7 @@ export default async function Organizer({ params, searchParams }: { params: Prom
             <section className="panel">
               <h2><span className="step">1</span>Manda las invitaciones</h2>
               <p className="lead">
-                Cada persona tiene <b>su propio enlace</b>. Al abrirlo escribe su correo y confirma desde el email que le llega.
+                Cada persona tiene <b>su propio enlace</b>. Al abrirlo confirma con Google o con el enlace que le llega al correo.
               </p>
               {missing.length > 0 && (
                 <div className="actions" style={{ marginTop: 0 }}>
@@ -119,7 +120,7 @@ export default async function Organizer({ params, searchParams }: { params: Prom
                         <b>{p.name}</b>
                         <span className={`tag t-${p.status}`}>{LABEL[p.status]}</span>
                       </span>
-                      {(p.email || p.pendingEmail) && <span className="mail">{p.email ?? p.pendingEmail}</span>}
+                      {p.email && <span className="mail">{p.email}{p.manual ? " · confirmado a mano" : ""}</span>}
                       {p.status !== "confirmed" && (
                         <span className="tools">
                           <CopyButton text={msgFor(p.name, p.inviteToken)} label="Copiar invitación" />

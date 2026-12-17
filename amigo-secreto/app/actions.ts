@@ -2,16 +2,19 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { currentEmail, googleEnabled, safePath, signIn, signOut } from "@/auth";
 import {
+  EMAIL_RE,
   UserError,
   addParticipant,
-  confirmParticipation,
+  canOrganize,
+  confirmInvite,
   createGame,
   drawGame,
   removeParticipant,
-  requestConfirmation,
   resendMissing,
   setManualEmail,
+  unconfirmInvite,
   updateDetails,
 } from "@/lib/game";
 import { getOrigin } from "@/lib/origin";
@@ -26,78 +29,101 @@ function fail(e: unknown): FormState {
   return { error: "Algo salió mal. Inténtalo de nuevo en un momento." };
 }
 
-export async function createAction(_: FormState, fd: FormData): Promise<FormState> {
-  let url: string;
+/* ---------- acceso ---------- */
+
+export async function emailSignInAction(_: FormState, fd: FormData): Promise<FormState> {
+  const email = s(fd, "email").trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) return { error: "Revisa el correo: parece que falta algo." };
   try {
-    const origin = await getOrigin();
-    const r = await createGame(
-      {
-        title: s(fd, "title"),
-        names: s(fd, "names"),
-        date: s(fd, "date"),
-        budget: s(fd, "budget"),
-        note: s(fd, "note"),
-        organizerEmail: s(fd, "organizerEmail"),
-        secret: s(fd, "secret"),
-      },
-      origin
-    );
-    url = `/o/${r.game.id}?k=${r.game.adminKey}&nuevo=1`;
+    // Envía el enlace mágico sin redirigir; luego mostramos nuestra pantalla «Revisa tu correo».
+    await signIn("resend", { email, redirectTo: safePath(s(fd, "next")), redirect: false });
   } catch (e) {
-    return fail(e);
+    console.error(e);
+    return { error: "No pudimos enviar el correo. Inténtalo de nuevo en un momento." };
   }
-  redirect(url);
+  redirect("/entrar/revisa-tu-correo");
 }
 
-export async function inviteAction(_: FormState, fd: FormData): Promise<FormState> {
-  try {
-    const email = await requestConfirmation(s(fd, "token"), s(fd, "email"), await getOrigin());
-    revalidatePath(`/i/${s(fd, "token")}`);
-    return { ok: email };
-  } catch (e) {
-    return fail(e);
-  }
+export async function googleSignInAction(fd: FormData) {
+  if (!googleEnabled) redirect("/entrar");
+  await signIn("google", { redirectTo: safePath(s(fd, "next")) });
 }
+
+export async function signOutAction(fd: FormData) {
+  await signOut({ redirectTo: safePath(s(fd, "next")) });
+}
+
+/* ---------- participantes ---------- */
 
 export async function confirmAction(fd: FormData) {
   const t = s(fd, "token");
-  let invite: string;
+  const email = await currentEmail();
+  if (!email) redirect(`/entrar?next=${encodeURIComponent(`/i/${t}/confirmar`)}`);
   try {
-    invite = await confirmParticipation(t);
-  } catch {
-    redirect(`/c/${t}?e=1`);
+    await confirmInvite(t, email);
+  } catch (e) {
+    console.error(e);
+    redirect(`/i/${t}`);
   }
-  redirect(`/i/${invite}?ok=1`);
+  redirect(`/i/${t}?ok=1`);
+}
+
+export async function changeAccountAction(fd: FormData) {
+  const t = s(fd, "token");
+  const email = await currentEmail();
+  if (email) await unconfirmInvite(t, email).catch(() => {});
+  await signOut({ redirectTo: `/i/${t}` });
+}
+
+/* ---------- organizador ---------- */
+
+export async function createAction(_: FormState, fd: FormData): Promise<FormState> {
+  const email = await currentEmail();
+  if (!email) redirect("/entrar?next=/");
+  if (!canOrganize(email)) return { error: "Tu cuenta no tiene permiso para crear grupos en esta app." };
+  let id: string;
+  try {
+    const r = await createGame(
+      { title: s(fd, "title"), names: s(fd, "names"), date: s(fd, "date"), budget: s(fd, "budget"), note: s(fd, "note") },
+      email,
+      await getOrigin()
+    );
+    id = r.game.id;
+  } catch (e) {
+    return fail(e);
+  }
+  redirect(`/o/${id}?nuevo=1`);
 }
 
 export async function adminAction(_: FormState, fd: FormData): Promise<FormState> {
   const id = s(fd, "id");
-  const k = s(fd, "k");
+  const email = await currentEmail();
+  if (!email) redirect(`/entrar?next=${encodeURIComponent(`/o/${id}`)}`);
   try {
     let ok = "Guardado.";
     switch (s(fd, "op")) {
       case "update":
-        await updateDetails(id, k, { title: s(fd, "title"), date: s(fd, "date"), budget: s(fd, "budget"), note: s(fd, "note") });
+        await updateDetails(id, email, { title: s(fd, "title"), date: s(fd, "date"), budget: s(fd, "budget"), note: s(fd, "note") });
         break;
       case "add":
-        await addParticipant(id, k, s(fd, "name"));
+        await addParticipant(id, email, s(fd, "name"));
         ok = "Añadido. Ya puedes compartir su enlace.";
         break;
       case "remove":
-        await removeParticipant(id, k, s(fd, "pid"));
+        await removeParticipant(id, email, s(fd, "pid"));
         ok = "Quitado de la lista.";
         break;
       case "manual":
-        await setManualEmail(id, k, s(fd, "pid"), s(fd, "email"));
+        await setManualEmail(id, email, s(fd, "pid"), s(fd, "email"));
         ok = "Marcado como confirmado.";
         break;
       case "draw": {
-        const failed = await drawGame(id, k);
+        const failed = await drawGame(id, email);
         ok = failed ? `Sorteo hecho, pero ${failed} correo(s) no salieron. Pulsa «Reenviar».` : "¡Sorteo hecho! Todos recibieron su correo.";
         break;
       }
       case "resend": {
-        const failed = await resendMissing(id, k);
+        const failed = await resendMissing(id, email);
         ok = failed ? `Aún fallan ${failed} correo(s).` : "Correos enviados.";
         break;
       }

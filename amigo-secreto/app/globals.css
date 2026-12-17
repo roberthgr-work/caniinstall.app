@@ -81,3 +81,18 @@ details > summary { cursor: pointer; font-weight: 800; color: var(--mute); min-h
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 ul.people .btn.alt { background: var(--card); border: 2px solid var(--line); }
 ul.people .btn.alt:hover { border-color: var(--red); filter: none; }
+
+.userbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 16px; background: #a00d25; color: #fff; font-size: 15px; }
+.userbar a, .userbar .linkish { color: #fff; }
+.brand { font: 700 17px var(--font-title), sans-serif; text-decoration: none; white-space: nowrap; }
+.who-am-i { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.who-am-i span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .9; }
+.linkish { background: none; border: 0; font: 800 15px var(--font-body), sans-serif; text-decoration: underline; cursor: pointer; padding: 10px 4px; min-height: 44px; }
+.btn.google { background: #fff; color: #1f1f1f; border: 2px solid #dadce0; }
+.btn.google:hover { filter: none; border-color: #9aa0a6; }
+.or { display: flex; align-items: center; gap: 12px; color: var(--mute); margin: 18px 0 0; font-weight: 600; }
+.or::before, .or::after { content: ""; flex: 1; height: 2px; background: var(--line); }
+ul.groups { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
+ul.groups li { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 14px 16px; background: var(--soft); border-radius: 14px; }
+ul.groups a { font: 700 19px var(--font-title), sans-serif; text-decoration: none; }
+ul.groups span { color: var(--mute); font-size: 15px; white-space: nowrap; }

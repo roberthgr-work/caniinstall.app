@@ -46,15 +46,15 @@ const button = (url: string, label: string) =>
   `<p style="text-align:center;margin:26px 0"><a href="${esc(url)}" style="background:#c8102e;color:#fff;text-decoration:none;font-weight:bold;font-size:20px;padding:16px 28px;border-radius:14px;display:inline-block">${label}</a></p>
 <p style="font-size:14px;color:#6d5357">Si el botón no funciona, copia este enlace en tu navegador:<br>${esc(url)}</p>`;
 
-export function confirmMail(game: Game, name: string, to: string, url: string): Mail {
+export function loginMail(to: string, url: string): Mail {
   return {
     to,
-    subject: `Confirma tu participación en «${game.title}»`,
+    subject: "Tu enlace para entrar al amigo secreto",
     html: wrap(
-      "Confirma tu participación",
-      `<p>Hola <b>${esc(name)}</b>:</p><p>Te apuntaste al amigo secreto <b>${esc(game.title)}</b>. Solo falta un paso:</p>${button(url, "✅ Sí, participo")}${details(game)}<p style="font-size:14px;color:#6d5357">Si no fuiste tú, ignora este correo.</p>`
+      "Tu enlace para entrar",
+      `<p>¡Hola! Pulsa el botón para entrar y confirmar tu participación. Así sabemos que este correo es tuyo.</p>${button(url, "✅ Entrar y confirmar")}<p style="font-size:14px;color:#6d5357">El enlace sirve una sola vez y caduca en 24 horas. Si no lo pediste tú, ignora este correo.</p>`
     ),
-    text: `Hola ${name}: para confirmar tu participación en el amigo secreto «${game.title}», abre este enlace: ${url}`,
+    text: `Para entrar y confirmar tu participación en el amigo secreto, abre este enlace (caduca en 24 horas): ${url}`,
   };
 }
 
@@ -78,8 +78,8 @@ export function organizerMail(game: Game, to: string, url: string): Mail {
     subject: `Tu panel del amigo secreto «${game.title}»`,
     html: wrap(
       "Tu panel de organizador",
-      `<p>Creaste el amigo secreto <b>${esc(game.title)}</b>. Desde este enlace compartes las invitaciones, ves quién confirmó y haces el sorteo:</p>${button(url, "Abrir mi panel")}<p style="font-size:14px;color:#6d5357">No compartas este enlace: quien lo tenga puede hacer el sorteo.</p>`
+      `<p>Creaste el amigo secreto <b>${esc(game.title)}</b>. Desde tu panel compartes las invitaciones, ves quién confirmó y haces el sorteo. Entra con este mismo correo:</p>${button(url, "Abrir mi panel")}`
     ),
-    text: `Tu panel del amigo secreto «${game.title}»: ${url} (no lo compartas)`,
+    text: `Tu panel del amigo secreto «${game.title}»: ${url} (entra con este correo)`,
   };
 }

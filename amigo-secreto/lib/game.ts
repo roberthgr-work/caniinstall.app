@@ -1,6 +1,6 @@
-import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { getKV } from "./kv";
-import { confirmMail, organizerMail, resultMail, sendMail } from "./mail";
+import { organizerMail, resultMail, sendMail } from "./mail";
 
 export type Game = {
   id: string;
@@ -8,12 +8,12 @@ export type Game = {
   date?: string;
   budget?: string;
   note?: string;
-  adminKey: string;
+  ownerEmail: string;
   createdAt: number;
   drawnAt?: number;
 };
 
-export type Status = "pending" | "awaiting" | "confirmed";
+export type Status = "pending" | "confirmed";
 
 export type Participant = {
   id: string;
@@ -22,28 +22,31 @@ export type Participant = {
   inviteToken: string;
   status: Status;
   email?: string;
-  pendingEmail?: string;
-  confirmToken?: string;
-  confirmExpires?: number;
-  sends?: number[];
   confirmedAt?: number;
+  manual?: boolean;
   giftTo?: string;
   resultSentAt?: number;
 };
 
 export class UserError extends Error {}
 
-const CONFIRM_TTL = 3 * 24 * 3600; // 3 días
-const MAX_SENDS_PER_HOUR = 3;
 export const EMAIL_RE = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']{2,}$/;
 
 const token = (bytes = 18) => randomBytes(bytes).toString("base64url");
 const kGame = (id: string) => `g:${id}`;
 const kPeople = (id: string) => `g:${id}:p`;
 const kInvite = (t: string) => `inv:${t}`;
-const kConfirm = (t: string) => `cf:${t}`;
+const kOwner = (email: string) => `owner:${email.toLowerCase()}`;
 
 const clean = (s: unknown, max: number) => (typeof s === "string" ? s.trim().slice(0, max) : "");
+const lower = (s: string) => s.toLowerCase();
+
+/** ¿Puede este correo crear grupos? Con ORGANIZER_EMAILS se limita a una lista. */
+export function canOrganize(email: string | null): boolean {
+  if (!email) return false;
+  const list = (process.env.ORGANIZER_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  return !list.length || list.includes(lower(email));
+}
 
 /** Nombres únicos y legibles: un segundo «María» pasa a ser «María (2)». */
 function uniqueNames(names: string[], taken: string[] = []): string[] {
@@ -77,13 +80,24 @@ export async function loadGame(id: string): Promise<{ game: Game; people: Partic
   return { game: JSON.parse(raw) as Game, people };
 }
 
-export async function loadAdmin(id: string, key: string | undefined) {
+/** El juego, solo si quien pregunta es su organizador. */
+export async function loadOwned(id: string, email: string | null) {
   const data = await loadGame(id);
-  if (!data || !key) return null;
-  const a = Buffer.from(data.game.adminKey);
-  const b = Buffer.from(key);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  if (!data || !email || lower(data.game.ownerEmail) !== lower(email)) return null;
   return data;
+}
+
+async function owned(id: string, email: string | null) {
+  const data = await loadOwned(id, email);
+  if (!data) throw new UserError("Este grupo no es tuyo o ya no existe.");
+  return data;
+}
+
+export async function listOwned(email: string) {
+  const all = await getKV().hgetall(kOwner(email));
+  return Object.entries(all)
+    .map(([id, v]) => ({ id, ...(JSON.parse(v) as { title: string; createdAt: number }) }))
+    .sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export type CreateInput = {
@@ -92,16 +106,12 @@ export type CreateInput = {
   date?: unknown;
   budget?: unknown;
   note?: unknown;
-  organizerEmail?: unknown;
-  secret?: unknown;
 };
 
-export async function createGame(input: CreateInput, origin: string) {
-  const required = process.env.CREATE_SECRET;
-  if (required && input.secret !== required) throw new UserError("La clave para crear juegos no es correcta.");
-
+export async function createGame(input: CreateInput, ownerEmail: string, origin: string, notifyOwner = false) {
   const title = clean(input.title, 80);
   if (!title) throw new UserError("Ponle un nombre al grupo.");
+  if (!EMAIL_RE.test(ownerEmail)) throw new UserError("Falta el correo del organizador.");
   const list = (Array.isArray(input.names) ? input.names : String(input.names ?? "").split(/\r?\n|,/))
     .map((n) => clean(n, 40))
     .filter(Boolean);
@@ -115,7 +125,7 @@ export async function createGame(input: CreateInput, origin: string) {
     date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined,
     budget: clean(input.budget, 30) || undefined,
     note: clean(input.note, 300) || undefined,
-    adminKey: token(),
+    ownerEmail: lower(ownerEmail),
     createdAt: Date.now(),
   };
   const people = uniqueNames(list).map((n, i) => newParticipant(n, i));
@@ -124,32 +134,29 @@ export async function createGame(input: CreateInput, origin: string) {
   await kv.set(kGame(game.id), JSON.stringify(game));
   await savePeople(game.id, people);
   for (const p of people) await kv.set(kInvite(p.inviteToken), `${game.id}:${p.id}`);
+  await kv.hset(kOwner(game.ownerEmail), { [game.id]: JSON.stringify({ title, createdAt: game.createdAt }) });
 
-  const adminUrl = `${origin}/o/${game.id}?k=${game.adminKey}`;
-  const orgEmail = clean(input.organizerEmail, 120);
-  if (orgEmail && EMAIL_RE.test(orgEmail)) {
-    await sendMail(organizerMail(game, orgEmail, adminUrl)).catch((e) => console.error(e));
-  }
-  return { game, people, adminUrl };
+  const panelUrl = `${origin}/o/${game.id}`;
+  if (notifyOwner) await sendMail(organizerMail(game, game.ownerEmail, panelUrl)).catch((e) => console.error(e));
+  return { game, people, panelUrl };
 }
 
-export async function updateDetails(id: string, key: string, input: { title?: unknown; date?: unknown; budget?: unknown; note?: unknown }) {
-  const data = await loadAdmin(id, key);
-  if (!data) throw new UserError("Enlace de organizador no válido.");
+export async function updateDetails(id: string, email: string | null, input: { title?: unknown; date?: unknown; budget?: unknown; note?: unknown }) {
+  const { game: g } = await owned(id, email);
   const date = clean(input.date, 10);
   const game: Game = {
-    ...data.game,
-    title: clean(input.title, 80) || data.game.title,
+    ...g,
+    title: clean(input.title, 80) || g.title,
     date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined,
     budget: clean(input.budget, 30) || undefined,
     note: clean(input.note, 300) || undefined,
   };
   await getKV().set(kGame(id), JSON.stringify(game));
+  await getKV().hset(kOwner(game.ownerEmail), { [id]: JSON.stringify({ title: game.title, createdAt: game.createdAt }) });
 }
 
-export async function addParticipant(id: string, key: string, name: unknown) {
-  const data = await loadAdmin(id, key);
-  if (!data) throw new UserError("Enlace de organizador no válido.");
+export async function addParticipant(id: string, email: string | null, name: unknown) {
+  const data = await owned(id, email);
   if (data.game.drawnAt) throw new UserError("El sorteo ya se hizo.");
   const n = clean(name, 40);
   if (!n) throw new UserError("Escribe un nombre.");
@@ -159,32 +166,28 @@ export async function addParticipant(id: string, key: string, name: unknown) {
   await getKV().set(kInvite(p.inviteToken), `${id}:${p.id}`);
 }
 
-export async function removeParticipant(id: string, key: string, pid: string) {
-  const data = await loadAdmin(id, key);
-  if (!data) throw new UserError("Enlace de organizador no válido.");
+export async function removeParticipant(id: string, email: string | null, pid: string) {
+  const data = await owned(id, email);
   if (data.game.drawnAt) throw new UserError("El sorteo ya se hizo.");
   const p = data.people.find((x) => x.id === pid);
   if (!p) return;
-  const kv = getKV();
-  await kv.hdel(kPeople(id), pid);
-  await kv.del(kInvite(p.inviteToken));
-  if (p.confirmToken) await kv.del(kConfirm(p.confirmToken));
+  await getKV().hdel(kPeople(id), pid);
+  await getKV().del(kInvite(p.inviteToken));
 }
 
-/** Confirmación manual del organizador (alguien sin acceso a su correo en ese momento). */
-export async function setManualEmail(id: string, key: string, pid: string, email: unknown) {
-  const data = await loadAdmin(id, key);
-  if (!data) throw new UserError("Enlace de organizador no válido.");
+/** El organizador confirma a mano (alguien que le dio su correo en persona). */
+export async function setManualEmail(id: string, email: string | null, pid: string, participantEmail: unknown) {
+  const data = await owned(id, email);
+  if (data.game.drawnAt) throw new UserError("El sorteo ya se hizo.");
   const p = data.people.find((x) => x.id === pid);
   if (!p) throw new UserError("Esa persona ya no está en la lista.");
-  const e = clean(email, 120).toLowerCase();
+  const e = lower(clean(participantEmail, 120));
   if (!EMAIL_RE.test(e)) throw new UserError("Ese correo no parece válido.");
-  Object.assign(p, { email: e, status: "confirmed", confirmedAt: Date.now(), pendingEmail: undefined });
-  await savePeople(id, [p]);
+  await savePeople(id, [{ ...p, email: e, status: "confirmed", confirmedAt: Date.now(), manual: true }]);
 }
 
-async function byToken(key: string) {
-  const ref = await getKV().get(key);
+export async function resolveInvite(t: string) {
+  const ref = await getKV().get(kInvite(t));
   if (!ref) return null;
   const [gameId, pid] = ref.split(":");
   const data = await loadGame(gameId);
@@ -192,58 +195,24 @@ async function byToken(key: string) {
   return data && p ? { ...data, p } : null;
 }
 
-export const resolveInvite = (t: string) => byToken(kInvite(t));
-export const resolveConfirm = async (t: string) => {
-  const r = await byToken(kConfirm(t));
-  if (!r || r.p.confirmToken !== t || (r.p.confirmExpires ?? 0) < Date.now()) return null;
-  return r;
-};
-
-/** El participante escribe su correo: le mandamos el enlace para confirmar. */
-export async function requestConfirmation(inviteToken: string, emailRaw: unknown, origin: string) {
+/**
+ * Confirma la participación con el correo de la sesión: haber entrado con
+ * Google o con el enlace mágico demuestra que ese correo es suyo.
+ * Un mismo correo puede confirmar a varias personas (p. ej. madre e hijo).
+ */
+export async function confirmInvite(inviteToken: string, sessionEmail: string) {
   const r = await resolveInvite(inviteToken);
   if (!r) throw new UserError("Esta invitación ya no es válida.");
   if (r.game.drawnAt) throw new UserError("El sorteo ya se hizo.");
-  const email = clean(emailRaw, 120).toLowerCase();
-  if (!EMAIL_RE.test(email)) throw new UserError("Revisa el correo: parece que falta algo.");
-
-  const now = Date.now();
-  const sends = (r.p.sends ?? []).filter((t) => now - t < 3600_000);
-  if (sends.length >= MAX_SENDS_PER_HOUR) throw new UserError("Ya enviamos varios correos. Espera un rato y vuelve a intentarlo.");
-
-  const kv = getKV();
-  if (r.p.confirmToken) await kv.del(kConfirm(r.p.confirmToken));
-  const t = token();
-  const p: Participant = {
-    ...r.p,
-    pendingEmail: email,
-    confirmToken: t,
-    confirmExpires: now + CONFIRM_TTL * 1000,
-    sends: [...sends, now],
-    status: r.p.status === "confirmed" ? "confirmed" : "awaiting",
-  };
-  await kv.set(kConfirm(t), `${r.game.id}:${p.id}`, CONFIRM_TTL);
-  await savePeople(r.game.id, [p]);
-  await sendMail(confirmMail(r.game, p.name, email, `${origin}/c/${t}`));
-  return email;
+  await savePeople(r.game.id, [{ ...r.p, email: lower(sessionEmail), status: "confirmed", confirmedAt: Date.now(), manual: false }]);
 }
 
-/** El participante pulsa «Sí, participo» desde el correo. */
-export async function confirmParticipation(confirmToken: string) {
-  const r = await resolveConfirm(confirmToken);
-  if (!r) throw new UserError("Este enlace caducó o ya se usó. Pide uno nuevo desde tu invitación.");
-  const p: Participant = {
-    ...r.p,
-    email: r.p.pendingEmail ?? r.p.email,
-    pendingEmail: undefined,
-    confirmToken: undefined,
-    confirmExpires: undefined,
-    status: "confirmed",
-    confirmedAt: Date.now(),
-  };
-  await savePeople(r.game.id, [p]);
-  await getKV().del(kConfirm(confirmToken));
-  return r.p.inviteToken;
+/** Dejar la plaza libre para confirmar con otro correo. */
+export async function unconfirmInvite(inviteToken: string, sessionEmail: string) {
+  const r = await resolveInvite(inviteToken);
+  if (!r || r.game.drawnAt) return;
+  if (r.p.email && lower(r.p.email) !== lower(sessionEmail)) throw new UserError("Solo puede cambiarlo quien confirmó.");
+  await savePeople(r.game.id, [{ ...r.p, email: undefined, status: "pending", confirmedAt: undefined }]);
 }
 
 const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
@@ -269,9 +238,8 @@ async function sendResults(game: Game, people: Participant[]) {
 }
 
 /** Sorteo: baraja a los confirmados y cada uno regala al siguiente (nadie se toca a sí mismo). */
-export async function drawGame(id: string, key: string) {
-  const data = await loadAdmin(id, key);
-  if (!data) throw new UserError("Enlace de organizador no válido.");
+export async function drawGame(id: string, email: string | null) {
+  const data = await owned(id, email);
   if (data.game.drawnAt) throw new UserError("El sorteo ya se hizo.");
   const players = data.people.filter((p) => p.status === "confirmed" && p.email);
   if (players.length < 3) throw new UserError("Hacen falta al menos 3 personas confirmadas.");
@@ -288,9 +256,8 @@ export async function drawGame(id: string, key: string) {
   return sendResults(game, data.people);
 }
 
-export async function resendMissing(id: string, key: string) {
-  const data = await loadAdmin(id, key);
-  if (!data) throw new UserError("Enlace de organizador no válido.");
+export async function resendMissing(id: string, email: string | null) {
+  const data = await owned(id, email);
   if (!data.game.drawnAt) throw new UserError("Todavía no se hizo el sorteo.");
   return sendResults(data.game, data.people);
 }
