@@ -1,8 +1,10 @@
 "use client";
 
-import { useActionState, useEffect, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
+import { AlertDialog } from "radix-ui";
 import type { FormState } from "@/app/actions";
+import { useToast } from "@/components/ui";
 
 export function Submit({ children, className = "btn", pending }: { children: ReactNode; className?: string; pending?: string }) {
   const { pending: busy } = useFormStatus();
@@ -20,34 +22,54 @@ export function Submit({ children, className = "btn", pending }: { children: Rea
   );
 }
 
-/** Botón que pide un segundo toque antes de enviar (para acciones sin vuelta atrás). */
-export function SureSubmit({ children, sure, className = "btn" }: { children: ReactNode; sure: string; className?: string }) {
-  const [armed, setArmed] = useState(false);
+/**
+ * Acción sin vuelta atrás: pide confirmación en un diálogo (Radix AlertDialog).
+ * El diálogo vive en un portal, fuera del <form>, así que al confirmar se envía
+ * el formulario del botón que lo abrió. Ese botón muestra el «Un momento…».
+ */
+export function SureSubmit({
+  children,
+  sure,
+  title = "¿Seguro?",
+  text,
+  className = "btn",
+}: {
+  children: ReactNode;
+  sure: string;
+  title?: string;
+  text?: ReactNode;
+  className?: string;
+}) {
   const { pending } = useFormStatus();
-  if (!armed)
-    return (
-      <button type="button" className={className} onClick={() => setArmed(true)}>
-        {children}
-      </button>
-    );
+  const trigger = useRef<HTMLButtonElement>(null);
   return (
-    <span className="sure">
-      <button className={className} type="submit" disabled={pending} aria-busy={pending}>
-        {pending ? (
-          <>
-            <span className="spinner" aria-hidden="true" />
-            Un momento…
-          </>
-        ) : (
-          sure
-        )}
-      </button>
-      {!pending && (
-        <button type="button" className="btn alt sm" onClick={() => setArmed(false)}>
-          Cancelar
+    <AlertDialog.Root>
+      <AlertDialog.Trigger asChild>
+        <button ref={trigger} type="button" className={className} disabled={pending} aria-busy={pending}>
+          {pending ? (
+            <>
+              <span className="spinner" aria-hidden="true" />
+              Un momento…
+            </>
+          ) : (
+            children
+          )}
         </button>
-      )}
-    </span>
+      </AlertDialog.Trigger>
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay className="dlg-overlay" />
+        <AlertDialog.Content className="dlg" {...(text ? {} : { "aria-describedby": undefined })}>
+          <AlertDialog.Title className="dlg-title">{title}</AlertDialog.Title>
+          {text && <AlertDialog.Description className="dlg-text">{text}</AlertDialog.Description>}
+          <div className="dlg-actions">
+            <AlertDialog.Cancel className="btn alt">Cancelar</AlertDialog.Cancel>
+            <AlertDialog.Action className="btn gold" onClick={() => trigger.current?.form?.requestSubmit()}>
+              {sure}
+            </AlertDialog.Action>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
 }
 
@@ -90,22 +112,6 @@ export function ActionForm({
   );
 }
 
-/** Aviso breve que aparece abajo y se va solo. */
-function useToast() {
-  const [msg, setMsg] = useState("");
-  useEffect(() => {
-    if (!msg) return;
-    const t = setTimeout(() => setMsg(""), 1800);
-    return () => clearTimeout(t);
-  }, [msg]);
-  const node = msg ? (
-    <span className="toast" role="status">
-      {msg}
-    </span>
-  ) : null;
-  return [node, setMsg] as const;
-}
-
 async function copy(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
@@ -117,14 +123,11 @@ async function copy(text: string): Promise<boolean> {
 }
 
 export function CopyButton({ text, label = "Copiar enlace", className = "btn alt sm" }: { text: string; label?: string; className?: string }) {
-  const [toast, show] = useToast();
+  const show = useToast();
   return (
-    <>
-      <button type="button" className={className} onClick={async () => (await copy(text)) && show("✓ Copiado")}>
-        {label}
-      </button>
-      {toast}
-    </>
+    <button type="button" className={className} onClick={async () => (await copy(text)) && show("✓ Copiado")}>
+      {label}
+    </button>
   );
 }
 
@@ -141,28 +144,25 @@ function useCanShare() {
  */
 export function ShareButton({ text, label, className = "btn" }: { text: string; label: string; className?: string }) {
   const can = useCanShare();
-  const [toast, show] = useToast();
+  const show = useToast();
   return (
-    <>
-      <button
-        type="button"
-        className={className}
-        onClick={async () => {
-          if (can) {
-            try {
-              await navigator.share({ text });
-              return;
-            } catch (e) {
-              if ((e as Error).name === "AbortError") return; // la persona cerró el menú
-            }
+    <button
+      type="button"
+      className={className}
+      onClick={async () => {
+        if (can) {
+          try {
+            await navigator.share({ text });
+            return;
+          } catch (e) {
+            if ((e as Error).name === "AbortError") return; // la persona cerró el menú
           }
-          if (await copy(text)) show("✓ Copiado. Pégalo en WhatsApp");
-        }}
-      >
-        {label}
-      </button>
-      {toast}
-    </>
+        }
+        if (await copy(text)) show("✓ Copiado. Pégalo en WhatsApp");
+      }}
+    >
+      {label}
+    </button>
   );
 }
 

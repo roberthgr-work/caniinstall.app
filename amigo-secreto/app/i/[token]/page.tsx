@@ -4,6 +4,7 @@ import { currentEmail } from "@/auth";
 import { Gift } from "@/components/Gift";
 import { SignIn } from "@/components/SignIn";
 import { Reveal, Submit, SureSubmit } from "@/components/client";
+import { Disclosure } from "@/components/ui";
 import { inDraw, resolveInvite, revealFor } from "@/lib/game";
 import { formatDate } from "@/lib/format";
 import { maskEmail } from "@/lib/origin";
@@ -45,8 +46,7 @@ export default async function Invite({
     </form>
   );
   const leave = (
-    <details style={{ textAlign: "left", marginTop: 18 }}>
-      <summary>¿Ya no puedes participar?</summary>
+    <Disclosure summary="¿Ya no puedes participar?" style={{ textAlign: "left", marginTop: 18 }}>
       <p style={{ margin: "4px 0 0", color: "var(--mute)", fontSize: 16 }}>
         {drawn
           ? "No pasa nada: reasignamos solo a quien haga falta, sin que nadie vea nada, y avisamos a quien organiza."
@@ -55,10 +55,17 @@ export default async function Invite({
       <form action={withdrawAction}>
         {hidden}
         <div className="actions" style={{ marginTop: 10 }}>
-          <SureSubmit className="btn alt sm" sure="Sí, dejo el juego">Dejar el juego</SureSubmit>
+          <SureSubmit
+            className="btn alt sm"
+            title="¿Dejas el juego?"
+            text={drawn ? "Quien te tenía como amigo secreto recibirá otro nombre por correo." : "Podrás volver con este mismo enlace si cambias de idea."}
+            sure="Sí, dejo el juego"
+          >
+            Dejar el juego
+          </SureSubmit>
         </div>
       </form>
-    </details>
+    </Disclosure>
   );
 
   let body: React.ReactNode;

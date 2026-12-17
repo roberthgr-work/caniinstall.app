@@ -3,6 +3,7 @@ import { currentEmail } from "@/auth";
 import type { Metadata } from "next";
 import { Avatar, Gift } from "@/components/Gift";
 import { ActionForm, InviteActions, ShareButton, Submit, SureSubmit } from "@/components/client";
+import { Disclosure, Picker } from "@/components/ui";
 import { drawIsPossible, inDraw, loadOwned, type Status } from "@/lib/game";
 import { pairKey } from "@/lib/assign";
 import { formatDate, inviteMessage } from "@/lib/format";
@@ -34,6 +35,7 @@ export default async function Organizer({ params, searchParams }: { params: Prom
   const exclusions = game.exclusions ?? [];
   const possible = drawIsPossible(game, people);
   const late = confirmed.filter((p) => !inDraw(p));
+  const options = people.map((p) => ({ value: p.id, label: p.name }));
   const groupMsg =
     `🎁 ¡Amigo secreto «${game.title}»!` +
     (game.date ? `\n📅 ${formatDate(game.date)}` : "") +
@@ -135,17 +137,23 @@ export default async function Organizer({ params, searchParams }: { params: Prom
                         </span>
                       )}
                       {drawn && (
-                        <details>
-                          <summary>¿Ya no puede participar?</summary>
+                        <Disclosure summary="¿Ya no puede participar?">
                           <ActionForm action={adminAction} hidden={{ ...hidden, op: "kick", pid: p.id }}>
                             <p style={{ margin: "4px 0 0", fontSize: 15, color: "var(--mute)" }}>
                               Sacamos a {p.name} y reasignamos solo a quien le tocaba regalarle. Esa persona recibe un correo nuevo. Nadie ve quién era, tampoco tú.
                             </p>
                             <div className="actions" style={{ marginTop: 8 }}>
-                              <SureSubmit className="btn alt sm" sure={`Sí, sacar a ${p.name}`}>Sacar del sorteo</SureSubmit>
+                              <SureSubmit
+                                className="btn alt sm"
+                                title={`¿Sacar a ${p.name} del sorteo?`}
+                                text="Solo cambia el amigo secreto de quien le regalaba, y le llega un correo."
+                                sure={`Sí, sacar a ${p.name}`}
+                              >
+                                Sacar del sorteo
+                              </SureSubmit>
                             </div>
                           </ActionForm>
-                        </details>
+                        </Disclosure>
                       )}
                     </div>
                   </li>
@@ -193,24 +201,27 @@ export default async function Organizer({ params, searchParams }: { params: Prom
                           <InviteActions text={msgFor(p.name, p.inviteToken)} shareLabel={`📤 Enviar a ${p.name}`} />
                         </span>
                       )}
-                      <details>
-                        <summary>Más opciones</summary>
+                      <Disclosure summary="Más opciones">
                         {p.status === "confirmed" && (
                           <ActionForm action={adminAction} hidden={{ ...hidden, op: "release", pid: p.id }}>
                             <p style={{ margin: "4px 0 0", fontSize: 15, color: "var(--mute)" }}>
                               ¿No fue {p.name} quien confirmó? Libera la plaza y vuelve a mandarle su enlace.
                             </p>
                             <div className="actions" style={{ marginTop: 8 }}>
-                              <SureSubmit className="btn alt sm" sure="Sí, liberar plaza">Liberar plaza</SureSubmit>
+                              <SureSubmit className="btn alt sm" title={`¿Liberar la plaza de ${p.name}?`} text="La cuenta que confirmó deja de estar dentro. Vuelve a mandarle su enlace." sure="Sí, liberar plaza">
+                                Liberar plaza
+                              </SureSubmit>
                             </div>
                           </ActionForm>
                         )}
                         <ActionForm action={adminAction} hidden={{ ...hidden, op: "remove", pid: p.id }}>
                           <div className="actions" style={{ marginTop: 8 }}>
-                            <SureSubmit className="btn alt sm" sure={`Sí, quitar a ${p.name}`}>Quitar de la lista</SureSubmit>
+                            <SureSubmit className="btn alt sm" title={`¿Quitar a ${p.name}?`} text="Su enlace dejará de funcionar." sure={`Sí, quitar a ${p.name}`}>
+                              Quitar de la lista
+                            </SureSubmit>
                           </div>
                         </ActionForm>
-                      </details>
+                      </Disclosure>
                     </div>
                   </li>
                 ))}
@@ -247,17 +258,11 @@ export default async function Organizer({ params, searchParams }: { params: Prom
                 <ActionForm action={adminAction} hidden={{ ...hidden, op: "exclude-add" }} className="inline" resetOnOk>
                   <div style={{ flex: "1 1 140px" }}>
                     <label htmlFor="ex-a">Persona</label>
-                    <select id="ex-a" name="a" required defaultValue="">
-                      <option value="" disabled>Elige…</option>
-                      {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                    </select>
+                    <Picker id="ex-a" name="a" required options={options} />
                   </div>
                   <div style={{ flex: "1 1 140px" }}>
                     <label htmlFor="ex-b">No le toca a / de</label>
-                    <select id="ex-b" name="b" required defaultValue="">
-                      <option value="" disabled>Elige…</option>
-                      {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                    </select>
+                    <Picker id="ex-b" name="b" required options={options} />
                   </div>
                   <Submit className="btn gold">+ Añadir pareja</Submit>
                 </ActionForm>
@@ -280,7 +285,14 @@ export default async function Organizer({ params, searchParams }: { params: Prom
               ) : !possible ? null : (
                 <ActionForm action={adminAction} hidden={{ ...hidden, op: "draw" }}>
                   <div className="actions">
-                    <SureSubmit className="btn gold huge" sure="Sí, sortear y enviar correos">🎲 Sortear</SureSubmit>
+                    <SureSubmit
+                      className="btn gold huge"
+                      title="¿Hacemos el sorteo?"
+                      text={`Entran las ${confirmed.length} personas confirmadas y cada una recibe su correo. Si alguien confirma después, podrás incluirle.`}
+                      sure="Sí, sortear y enviar correos"
+                    >
+                      🎲 Sortear
+                    </SureSubmit>
                   </div>
                 </ActionForm>
               )}
@@ -289,8 +301,7 @@ export default async function Organizer({ params, searchParams }: { params: Prom
         )}
 
         <section className="panel">
-          <details>
-            <summary>Datos del grupo (fecha, presupuesto, mensaje)</summary>
+          <Disclosure summary="Datos del grupo (fecha, presupuesto, mensaje)">
             <ActionForm action={adminAction} hidden={{ ...hidden, op: "update" }}>
               <label htmlFor="g-title">Nombre del grupo</label>
               <input id="g-title" name="title" defaultValue={game.title} maxLength={80} />
@@ -310,7 +321,7 @@ export default async function Organizer({ params, searchParams }: { params: Prom
                 <Submit className="btn alt">Guardar</Submit>
               </div>
             </ActionForm>
-          </details>
+          </Disclosure>
         </section>
       </main>
       {!game.drawnAt && (confirmed.length >= 3 || missing.length > 0) && (
