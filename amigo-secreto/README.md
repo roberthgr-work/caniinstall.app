@@ -50,7 +50,7 @@ CREATE_SECRET=tu-clave ORGANIZADOR_EMAIL=tu@correo.com FECHA=2026-12-24 PRESUPUE
 
 El grupo queda a nombre de `ORGANIZADOR_EMAIL`, que además recibe un correo con el enlace a su panel. Entra con ese correo (Google o enlace) y lo verás en **Mis grupos**. `FECHA` y `PRESUPUESTO` son opcionales y se pueden cambiar desde el panel.
 
-El script ya incluye la pareja **Elisa ↔ Larisa** (madre e hija): ninguna de las dos le tocará a la otra, en ningún sentido. Se pueden añadir o quitar más parejas desde el panel antes del sorteo.
+**Quién no debe tocarle a quién** lo configura solo quien organiza, desde su panel («Parejas que no se regalan»), antes del sorteo. Por ejemplo, Elisa ↔ Larisa (madre e hija): ninguna de las dos le tocará a la otra, en ningún sentido. Nadie más ve ni puede cambiar esas parejas.
 
 ## Casos especiales
 

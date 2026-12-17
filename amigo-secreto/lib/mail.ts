@@ -102,8 +102,8 @@ export function organizerMail(game: Game, to: string, url: string): Mail {
     subject: `Tu panel del amigo secreto «${game.title}»`,
     html: wrap(
       "Tu panel de organizador",
-      `<p>Creaste el amigo secreto <b>${esc(game.title)}</b>. Desde tu panel compartes las invitaciones, ves quién confirmó y haces el sorteo. Entra con este mismo correo:</p>${button(url, "Abrir mi panel")}`
+      `<p>Creaste el amigo secreto <b>${esc(game.title)}</b>. Desde tu panel compartes las invitaciones, ves quién confirmó y haces el sorteo. Entra con este mismo correo:</p><p>💡 Antes de sortear, indica en <b>«Parejas que no se regalan»</b> quién no debe tocarle a quién (por ejemplo, madre e hija). Solo tú puedes verlo y cambiarlo.</p>${button(url, "Abrir mi panel")}`
     ),
-    text: `Tu panel del amigo secreto «${game.title}»: ${url} (entra con este correo)`,
+    text: `Tu panel del amigo secreto «${game.title}»: ${url} (entra con este correo). Antes de sortear, indica en «Parejas que no se regalan» quién no debe tocarle a quién.`,
   };
 }

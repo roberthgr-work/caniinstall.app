@@ -24,7 +24,7 @@ export async function POST(req: Request) {
   try {
     const owner = String(body.organizerEmail ?? "").trim().toLowerCase();
     const { game, people, panelUrl } = await createGame(
-      { title: body.title, names: body.names, date: body.date, budget: body.budget, note: body.note, exclusions: body.exclusions },
+      { title: body.title, names: body.names, date: body.date, budget: body.budget, note: body.note },
       owner,
       origin,
       true

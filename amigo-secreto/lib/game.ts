@@ -127,8 +127,6 @@ export type CreateInput = {
   date?: unknown;
   budget?: unknown;
   note?: unknown;
-  /** Parejas por nombre: [["Elisa", "Larisa"]]. */
-  exclusions?: unknown;
 };
 
 export async function createGame(input: CreateInput, ownerEmail: string, origin: string, notifyOwner = false) {
@@ -152,13 +150,8 @@ export async function createGame(input: CreateInput, ownerEmail: string, origin:
     createdAt: Date.now(),
   };
   const people = uniqueNames(list).map((n, i) => newParticipant(n, i));
-  const byName = (n: unknown) => people.find((p) => lower(p.name) === lower(clean(n, 40)))?.id;
+  // Las parejas que no se regalan las configura quien organiza desde su panel.
   game.exclusions = [];
-  for (const pair of Array.isArray(input.exclusions) ? input.exclusions : []) {
-    const [a, b] = Array.isArray(pair) ? pair.map(byName) : [];
-    if (!a || !b) throw new UserError(`No encuentro a esas personas para excluir: ${JSON.stringify(pair)}`);
-    if (a !== b && !game.exclusions.some(([x, y]) => pairKey(x, y) === pairKey(a, b))) game.exclusions.push([a, b]);
-  }
 
   const kv = getKV();
   await kv.set(kGame(game.id), JSON.stringify(game));

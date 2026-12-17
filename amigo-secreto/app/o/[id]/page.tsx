@@ -238,7 +238,7 @@ export default async function Organizer({ params, searchParams }: { params: Prom
             <section className="panel">
               <h2><span className="step">2</span>Parejas que no se regalan</h2>
               <p className="lead">
-                Por ejemplo madre e hija, o una pareja que ya se hace regalos. Funciona en los dos sentidos: ninguna de las dos le tocará a la otra.
+                Por ejemplo madre e hija, o una pareja que ya se hace regalos. Funciona en los dos sentidos: ninguna de las dos le tocará a la otra. 🔒 Solo tú ves y cambias esta lista.
               </p>
               {exclusions.length > 0 && (
                 <ul className="pairs">
