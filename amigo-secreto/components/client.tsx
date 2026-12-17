@@ -6,18 +6,31 @@ import { AlertDialog } from "radix-ui";
 import type { FormState } from "@/app/actions";
 import { useToast } from "@/components/ui";
 
+/**
+ * Contenido de un botón que puede estar «ocupado». La etiqueta se queda (invisible)
+ * para que el botón no cambie de tamaño; encima aparece el spinner.
+ */
+function BusyLabel({ busy, children, pending }: { busy: boolean; children: ReactNode; pending?: string }) {
+  return (
+    <>
+      <span className="btn-label">{children}</span>
+      {busy && (
+        <span className="btn-busy" role="status">
+          <span className="spinner" aria-hidden="true" />
+          {pending ? <span className="btn-busy-text">{pending}</span> : <span className="sr-only">Un momento…</span>}
+        </span>
+      )}
+    </>
+  );
+}
+
 export function Submit({ children, className = "btn", pending }: { children: ReactNode; className?: string; pending?: string }) {
   const { pending: busy } = useFormStatus();
   return (
     <button className={className} type="submit" disabled={busy} aria-busy={busy}>
-      {busy ? (
-        <>
-          <span className="spinner" aria-hidden="true" />
-          {pending ?? "Un momento…"}
-        </>
-      ) : (
-        children
-      )}
+      <BusyLabel busy={busy} pending={pending}>
+        {children}
+      </BusyLabel>
     </button>
   );
 }
@@ -46,14 +59,7 @@ export function SureSubmit({
     <AlertDialog.Root>
       <AlertDialog.Trigger asChild>
         <button ref={trigger} type="button" className={className} disabled={pending} aria-busy={pending}>
-          {pending ? (
-            <>
-              <span className="spinner" aria-hidden="true" />
-              Un momento…
-            </>
-          ) : (
-            children
-          )}
+          <BusyLabel busy={pending}>{children}</BusyLabel>
         </button>
       </AlertDialog.Trigger>
       <AlertDialog.Portal>
@@ -90,22 +96,26 @@ export function ActionForm({
 }) {
   const [state, run] = useActionState(action, null);
   const [n, setN] = useState(0);
+  const toast = useToast();
+  // El éxito va en un aviso flotante (no empuja nada); el error se queda junto al formulario.
+  useEffect(() => {
+    if (!state?.ok) return;
+    toast(state.ok);
+    if (resetOnOk) setN((x) => x + 1); // vacía los campos tras guardar
+  }, [state, toast, resetOnOk]);
   return (
     <form
       key={resetOnOk ? n : undefined}
       className={className}
-      action={async (fd) => {
-        await run(fd);
-        if (resetOnOk) setN((x) => x + 1);
-      }}
+      action={run}
     >
       {Object.entries(hidden).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
       {children}
-      {state && (
-        <p className={`msg ${state.error ? "err" : "good"}`} role="status">
-          {state.error ?? state.ok}
+      {state?.error && (
+        <p className="msg err" role="alert">
+          {state.error}
         </p>
       )}
     </form>
@@ -166,7 +176,11 @@ export function ShareButton({ text, label, className = "btn" }: { text: string; 
   );
 }
 
-/** Acciones de cada invitación: un solo botón en móvil, copiar + WhatsApp en escritorio. */
+/**
+ * Acciones de cada invitación. En pantallas táctiles, un solo botón «Compartir»
+ * (menú nativo); con ratón, copiar + WhatsApp. Lo decide el CSS (pointer: coarse)
+ * desde el primer pintado, así no hay salto al hidratar.
+ */
 export function InviteActions({
   text,
   shareLabel,
@@ -180,14 +194,17 @@ export function InviteActions({
   className?: string;
   waClassName?: string;
 }) {
-  const can = useCanShare();
-  if (can) return <ShareButton text={text} label={shareLabel} className={className} />;
   return (
     <>
-      <CopyButton text={text} label={copyLabel} className={className} />
-      <a className={waClassName} href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
-        WhatsApp
-      </a>
+      <span className="on-touch">
+        <ShareButton text={text} label={shareLabel} className={className} />
+      </span>
+      <span className="on-mouse">
+        <CopyButton text={text} label={copyLabel} className={className} />
+        <a className={waClassName} href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
+          WhatsApp
+        </a>
+      </span>
     </>
   );
 }

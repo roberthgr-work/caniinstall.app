@@ -186,6 +186,13 @@ export default async function Organizer({ params, searchParams }: { params: Prom
                   />
                 </div>
               )}
+              <ActionForm action={adminAction} hidden={{ ...hidden, op: "add" }} className="inline" resetOnOk>
+                <div style={{ flex: "1 1 220px" }}>
+                  <label htmlFor="add-name">Añadir a alguien más</label>
+                  <input id="add-name" name="name" required maxLength={40} autoCapitalize="words" enterKeyHint="done" placeholder="Nombre" />
+                </div>
+                <Submit className="btn gold">+ Añadir</Submit>
+              </ActionForm>
               <ul className="people">
                 {people.map((p, i) => (
                   <li key={p.id}>
@@ -226,13 +233,6 @@ export default async function Organizer({ params, searchParams }: { params: Prom
                   </li>
                 ))}
               </ul>
-              <ActionForm action={adminAction} hidden={{ ...hidden, op: "add" }} className="inline" resetOnOk>
-                <div style={{ flex: "1 1 220px" }}>
-                  <label htmlFor="add-name">Añadir a alguien más</label>
-                  <input id="add-name" name="name" required maxLength={40} autoCapitalize="words" enterKeyHint="done" placeholder="Nombre" />
-                </div>
-                <Submit className="btn gold">+ Añadir</Submit>
-              </ActionForm>
             </section>
 
             <section className="panel">
