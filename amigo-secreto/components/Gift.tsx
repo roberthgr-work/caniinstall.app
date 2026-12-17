@@ -21,10 +21,16 @@ export function Gift({ mark = "?", className }: { mark?: string; className?: str
 
 const COLORS = ["#c8102e", "#1f8a4c", "#d99a10", "#2a6fdb", "#8e3bc7", "#e0610e", "#0f8a8a", "#b5176b"];
 
+/** Primera letra «visible» (un emoji compuesto como 👩‍👧‍👦 cuenta como una sola). */
+function initial(name: string) {
+  const first = new Intl.Segmenter("es", { granularity: "grapheme" }).segment(name.trim())[Symbol.iterator]().next().value;
+  return first ? first.segment.toLocaleUpperCase("es") : "?";
+}
+
 export function Avatar({ name, i }: { name: string; i: number }) {
   return (
     <span className="av" style={{ background: COLORS[i % COLORS.length] }} aria-hidden="true">
-      {name.trim()[0]?.toUpperCase() ?? "?"}
+      {initial(name)}
     </span>
   );
 }

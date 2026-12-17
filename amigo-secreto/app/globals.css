@@ -21,6 +21,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
   font: 17px/1.55 var(--font-body), system-ui, sans-serif; overflow-x: clip;
+  /* Nombres o correos sin espacios (p. ej. 40 letras seguidas) parten en vez de desbordar. */
+  overflow-wrap: anywhere;
   -webkit-tap-highlight-color: transparent;
 }
 /* Sin retardo de doble toque en lo que se pulsa. */
@@ -122,7 +124,7 @@ textarea { min-height: 110px; resize: vertical; }
 /* ---------- personas ---------- */
 ul.people { list-style: none; padding: 0; margin: 18px 0 0; display: grid; gap: 10px; }
 ul.people > li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; align-items: start; padding: 12px; border-radius: 16px; background: var(--soft); }
-.av { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font: 700 21px var(--font-title), sans-serif; color: #fff; }
+.av { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; font: 700 21px var(--font-title), sans-serif; color: #fff; }
 .who { display: grid; gap: 6px; }
 .who .name { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; min-height: 32px; }
 .who b { font-size: 18px; }
@@ -135,7 +137,7 @@ ul.people .btn.alt { background: var(--card); border: 2px solid var(--line); }
 .t-confirmed { background: #d7f3e2; color: #145c33; }
 .t-declined { background: #eee; color: #666; text-decoration: line-through; }
 .pairs { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
-.pairs li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 2px solid var(--line); border-radius: 14px; background: #fff; }
+.pairs li { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 2px solid var(--line); border-radius: 14px; background: var(--card); }
 .pairs form { margin: 0; }
 @media (max-width: 600px) {
   ul.people > li { grid-template-columns: 40px minmax(0, 1fr); gap: 10px; padding: 10px; }
@@ -146,8 +148,10 @@ ul.people .btn.alt { background: var(--card); border: 2px solid var(--line); }
 /* ---------- desplegables (Radix Collapsible) ---------- */
 .disclosure-trigger {
   font: inherit; font-weight: 800; color: var(--mute); background: none; border: 0; padding: 0; cursor: pointer;
-  min-height: 44px; display: flex; align-items: center; gap: 8px; text-align: left; user-select: none; -webkit-user-select: none;
+  min-height: 44px; padding: 10px 0; line-height: 1.35; display: block; text-align: left; user-select: none; -webkit-user-select: none;
 }
+/* La flecha va pegada a la última palabra, aunque el texto ocupe dos líneas. */
+.disclosure-trigger .chev { display: inline-block; margin-left: 8px; vertical-align: 0.15em; }
 .disclosure-trigger:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; border-radius: 8px; }
 .chev {
   flex: none; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2.5px 2.5px 0;
@@ -172,7 +176,7 @@ ul.people .btn.alt { background: var(--card); border: 2px solid var(--line); }
 .select-trigger .chev { margin-right: 4px; }
 .select-trigger > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select-content {
-  z-index: 50; min-width: var(--radix-select-trigger-width); max-height: min(360px, var(--radix-select-content-available-height));
+  z-index: 50; min-width: var(--radix-select-trigger-width); max-width: min(420px, var(--radix-select-content-available-width)); max-height: min(360px, var(--radix-select-content-available-height));
   background: var(--card); border: 2px solid var(--line); border-radius: 16px; box-shadow: 0 12px 32px #0003; overflow: hidden;
   /* Se abre desde el selector, no desde el centro. */
   transform-origin: var(--radix-select-content-transform-origin);
@@ -249,7 +253,7 @@ ul.people .btn.alt { background: var(--card); border: 2px solid var(--line); }
 /* ---------- mis grupos ---------- */
 ul.groups { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
 ul.groups a {
-  display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 14px 16px; min-height: 56px;
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; align-items: center; padding: 14px 16px; min-height: 56px;
   background: var(--soft); border-radius: 14px; text-decoration: none; color: inherit;
   transition: transform 160ms var(--ease-out);
 }
