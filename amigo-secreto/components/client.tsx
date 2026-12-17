@@ -259,8 +259,8 @@ export function Reveal({ name }: { name: string }) {
   const [shown, setShown] = useState(false);
   return shown ? (
     <div className="reveal" role="status">
-      <p>Le regalas a…</p>
-      <strong>{name}</strong>
+      <p className="reveal-in">Le regalas a…</p>
+      <strong className="reveal-in">{name}</strong>
       <button type="button" className="btn alt sm" onClick={() => setShown(false)}>
         🙈 Ocultar
       </button>

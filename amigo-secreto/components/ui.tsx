@@ -77,16 +77,19 @@ export function Toaster({ children }: { children: ReactNode }) {
   const [msg, setMsg] = useState("");
   const [open, setOpen] = useState(false);
   const [n, setN] = useState(0);
+  // Si ya hay un aviso visible, se cambia el texto en su sitio (sin volver a animar
+  // la entrada ni parpadear) y se reinicia su temporizador: Radix lo reinicia al
+  // cambiar `duration`, de ahí el ±1 ms.
   const show = useCallback((m: string) => {
     setMsg(m);
-    setN((x) => x + 1); // nuevo aviso = nuevo temporizador
+    setN((x) => x + 1);
     setOpen(true);
   }, []);
   return (
     <ToastCtx.Provider value={show}>
-      <Toast.Provider duration={1800} swipeDirection="down" label="Avisos">
+      <Toast.Provider swipeDirection="down" label="Avisos">
         {children}
-        <Toast.Root key={n} className="toast" open={open} onOpenChange={setOpen}>
+        <Toast.Root className="toast" open={open} onOpenChange={setOpen} duration={1800 + (n % 2)}>
           <Toast.Title>{msg}</Toast.Title>
         </Toast.Root>
         <Toast.Viewport className="toast-viewport" />

@@ -75,7 +75,9 @@ export default async function Organizer({ params, searchParams }: { params: Prom
                   ? "✅ Hecho. No había otra forma de cumplir las parejas, así que se volvió a sortear entre los que quedan y todos recibieron un correo nuevo."
                   : hecho === "salida-0"
                     ? "✅ Hecho. Ya no participa."
-                    : `✅ Hecho. Reasignamos solo a ${hecho === "salida-1" ? "1 persona" : `${hecho.replace("salida-", "")} personas`}, que ya recibieron su correo. Nadie ve quién regala a quién, tampoco tú.`}
+                    : hecho === "salida-1"
+                      ? "✅ Hecho. Reasignamos solo a 1 persona, que ya recibió su correo. Nadie ve quién regala a quién, tampoco tú."
+                      : `✅ Hecho. Reasignamos solo a ${hecho.replace("salida-", "")} personas, que ya recibieron su correo. Nadie ve quién regala a quién, tampoco tú.`}
           </div>
         )}
 
